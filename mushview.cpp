@@ -192,7 +192,14 @@ static void DrawGridText (HDC hdc, const CMUSHclientDoc * pDoc,
       }
 
     if (iUnits > 0)
-      ExtTextOutW (hdc, x + col * iCell, y, 0, NULL, sUnicodeText, iUnits, NULL);
+      {
+      // characters the font lacks, and emoji, come from DirectWrite (font fallback, colour)
+      if (!(iWidth > 0 &&
+            UnicodeFallbackNeeded (hdc, sUnicodeText, iUnits) &&
+            DrawUnicodeFallback (hdc, x + col * iCell, y, iWidth * iCell, 
+                                 pDoc->m_FontHeight, sUnicodeText, iUnits)))
+        ExtTextOutW (hdc, x + col * iCell, y, 0, NULL, sUnicodeText, iUnits, NULL);
+      }
     col += iWidth;
     }   // end of while
 

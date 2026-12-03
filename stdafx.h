@@ -833,6 +833,9 @@ int UnicodeCharWidth (const unsigned long cp);
 int UTF8DecodeChar (const unsigned char * p, const int len, unsigned long & cp);
 // display width in columns of UTF-8 text
 int UTF8DisplayWidth (const char * p, const int len);
+// draw characters the output font lacks (emoji, CJK, symbols) with DirectWrite
+bool UnicodeFallbackNeeded (HDC hdc, const WCHAR * s, const int n);
+bool DrawUnicodeFallback (HDC hdc, const int x, const int y, const int iCellsWidth, const int iLineHeight, const WCHAR * s, const int n);
 // make edit controls in dialogs Unicode (so they keep characters outside the old code page)
 void InstallUnicodeEditHook (void);
 void RemoveUnicodeEditHook (void);
