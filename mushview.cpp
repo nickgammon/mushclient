@@ -198,6 +198,29 @@ static void DrawGridText (HDC hdc, const CMUSHclientDoc * pDoc,
 
   } // end of DrawGridText
 
+// Byte offset of the start of the next user-perceived character after
+// position i: one code point plus any zero-width characters after it
+// (combining accents, variation selectors, skin-tone modifiers, joiners).
+static int NextClusterBoundary (const char * p, const int len, int i)
+  {
+  if (i >= len)
+    return len;
+
+  const unsigned char * u = (const unsigned char *) p;
+  unsigned long cp;
+  i += UTF8DecodeChar (&u [i], len - i, cp);
+
+  while (i < len)
+    {
+    int n = UTF8DecodeChar (&u [i], len - i, cp);
+    if (UnicodeCharWidth (cp) != 0)
+      break;
+    i += n;
+    }
+
+  return i;
+  } // end of NextClusterBoundary
+
 static inline bool UseGrid (const CMUSHclientDoc * pDoc)
   {
   return pDoc->TextIsUTF8 () && pDoc->m_bOutputFontFixedPitch;
@@ -2034,6 +2057,39 @@ long pixel;
   CLine * pLine = pDoc->m_LineList.GetAt (pDoc->GetLinePosition (line));
 
 //  point.x -= pLine->m_iPreambleOffset;
+
+  // UTF-8: step through whole characters (a character plus any accents or
+  // modifiers after it), so a selection never splits one
+  if (pDoc->TextIsUTF8 ())
+    {
+    const long iBase = pDoc->m_iPixelOffset + pLine->m_iPreambleOffset;
+    int b = 0;                  // start of this character (byte offset)
+    long xb = iBase;            // its left edge in pixels
+
+    col = 0;
+    if (point.x > pLine->m_iPreambleOffset)
+      {
+      col = pLine->len;         // if we run off the end
+      while (b < pLine->len)
+        {
+        int next = NextClusterBoundary (pLine->text, pLine->len, b);
+        long xn = calculate_width (line, next, pDoc, dc) + iBase;   // its right edge
+        if (point.x <= xn)
+          {
+          // halfway: nearest edge of the character, otherwise its right edge (as before)
+          if (bHalfWay)
+            col = (point.x < xb + (xn - xb) / 2) ? b : next;
+          else
+            col = next;
+          break;
+          }
+        b = next;
+        xb = xn;
+        }
+      }
+
+    return bOutside;
+    }   // end of UTF-8
 
 // calculate which column we must be at
 
