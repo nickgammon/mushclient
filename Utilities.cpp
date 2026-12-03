@@ -3517,3 +3517,113 @@ CString LegacyTextToUTF8 (const CString & strText)
 
   return CodePageToUTF8 (strText, strText.GetLength (), GetSystemLegacyCodePage ());
   } // end of LegacyTextToUTF8
+
+
+// ---------------------------------------------------------------------------
+//  Unicode edit controls in dialogs
+// ---------------------------------------------------------------------------
+
+/*
+  Dialogs are created by the ANSI dialog manager (this is an MBCS build), so
+  their edit controls store text in a single-byte code page internally, and
+  characters outside it (box drawing, CJK, emoji ...) are lost as they are
+  typed or pasted, even though the process code page is UTF-8.
+
+  We watch for WM_INITDIALOG, which arrives before MFC's OnInitDialog subclasses
+  or reads any controls, and replace each ANSI edit control that is a direct
+  child of the dialog with an identical Unicode one (same ID, styles, position,
+  tab order, font, text, limit and spin-button buddy). MFC then attaches to the
+  new control as normal, and its ANSI messages are converted using UTF-8.
+*/
+
+static HHOOK hUnicodeEditHook = NULL;
+
+static void ReplaceWithUnicodeEdit (HWND hDlg, HWND hOld)
+  {
+  RECT rect;
+  if (!GetWindowRect (hOld, &rect))
+    return;
+  MapWindowPoints (NULL, hDlg, (LPPOINT) &rect, 2);
+
+  DWORD dwStyle   = (DWORD) GetWindowLongPtrW (hOld, GWL_STYLE);
+  DWORD dwExStyle = (DWORD) GetWindowLongPtrW (hOld, GWL_EXSTYLE);
+  int   iID       = GetDlgCtrlID (hOld);
+
+  // text from the dialog template (usually empty)
+  int iLength = GetWindowTextLengthW (hOld);
+  vector<WCHAR> vText (iLength + 1, 0);
+  GetWindowTextW (hOld, &vText [0], iLength + 1);
+
+  HFONT hFont  = (HFONT) SendMessageW (hOld, WM_GETFONT, 0, 0);
+  LRESULT iLimit = SendMessageW (hOld, EM_GETLIMITTEXT, 0, 0);
+
+  HWND hNew = CreateWindowExW (dwExStyle, L"Edit", &vText [0], dwStyle,
+                               rect.left, rect.top,
+                               rect.right - rect.left, rect.bottom - rect.top,
+                               hDlg, (HMENU) (INT_PTR) iID,
+                               (HINSTANCE) GetWindowLongPtrW (hDlg, GWLP_HINSTANCE),
+                               NULL);
+  if (hNew == NULL)
+    return;   // keep the old one
+
+  // same place in the tab order as the old one
+  SetWindowPos (hNew, hOld, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+
+  if (hFont)
+    SendMessageW (hNew, WM_SETFONT, (WPARAM) hFont, FALSE);
+  SendMessageW (hNew, EM_SETLIMITTEXT, (WPARAM) iLimit, 0);
+
+  // re-point any up-down (spin) controls that were attached to the old one
+  for (HWND hChild = GetWindow (hDlg, GW_CHILD); hChild; hChild = GetWindow (hChild, GW_HWNDNEXT))
+    {
+    WCHAR sClass [32];
+    if (GetClassNameW (hChild, sClass, 32) &&
+        _wcsicmp (sClass, UPDOWN_CLASSW) == 0 &&
+        (HWND) SendMessageW (hChild, UDM_GETBUDDY, 0, 0) == hOld)
+      SendMessageW (hChild, UDM_SETBUDDY, (WPARAM) hNew, 0);
+    }
+
+  DestroyWindow (hOld);
+  } // end of ReplaceWithUnicodeEdit
+
+static LRESULT CALLBACK UnicodeEditHookProc (int nCode, WPARAM wParam, LPARAM lParam)
+  {
+  if (nCode == HC_ACTION)
+    {
+    const CWPSTRUCT * pMsg = (const CWPSTRUCT *) lParam;
+    if (pMsg->message == WM_INITDIALOG)
+      {
+      HWND hDlg = pMsg->hwnd;
+
+      // collect first, as we change the child list while replacing
+      vector<HWND> vEdits;
+      for (HWND hChild = GetWindow (hDlg, GW_CHILD); hChild; hChild = GetWindow (hChild, GW_HWNDNEXT))
+        {
+        WCHAR sClass [32];
+        if (!IsWindowUnicode (hChild) &&
+            GetClassNameW (hChild, sClass, 32) &&
+            _wcsicmp (sClass, L"Edit") == 0)
+          vEdits.push_back (hChild);
+        }
+
+      for (vector<HWND>::const_iterator it = vEdits.begin (); it != vEdits.end (); ++it)
+        ReplaceWithUnicodeEdit (hDlg, *it);
+      }
+    }
+
+  return CallNextHookEx (hUnicodeEditHook, nCode, wParam, lParam);
+  } // end of UnicodeEditHookProc
+
+void InstallUnicodeEditHook (void)
+  {
+  if (hUnicodeEditHook == NULL)
+    hUnicodeEditHook = SetWindowsHookExW (WH_CALLWNDPROC, UnicodeEditHookProc, 
+                                          NULL, GetCurrentThreadId ());
+  } // end of InstallUnicodeEditHook
+
+void RemoveUnicodeEditHook (void)
+  {
+  if (hUnicodeEditHook)
+    UnhookWindowsHookEx (hUnicodeEditHook);
+  hUnicodeEditHook = NULL;
+  } // end of RemoveUnicodeEditHook

@@ -827,6 +827,9 @@ CString UTF8ToCodePage (const char * p, const int len, const UINT iCodePage);
 CString CodePointToUTF8 (const unsigned long iCodePoint);
 // file content: if valid UTF-8 leave alone, otherwise convert from the legacy code page
 CString LegacyTextToUTF8 (const CString & strText);
+// make edit controls in dialogs Unicode (so they keep characters outside the old code page)
+void InstallUnicodeEditHook (void);
+void RemoveUnicodeEditHook (void);
 
 // i18n stuff
 

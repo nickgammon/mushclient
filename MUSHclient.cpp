@@ -237,6 +237,10 @@ BOOL CMUSHclientApp::InitInstance()
   // On older systems we keep the traditional behaviour.
   m_bUTF8Process = GetACP () == CP_UTF8;
 
+  // dialogs are created by the ANSI dialog manager, so swap in Unicode edit controls
+  if (m_bUTF8Process)
+    InstallUnicodeEditHook ();
+
   char fullfilename [MAX_PATH];
 
   MUSHCLIENT_VERSION = VERSION_STRING;
@@ -1213,6 +1217,8 @@ void CMUSHclientApp::RestoreColumnConfiguration (LPCTSTR strName,
 
 int CMUSHclientApp::ExitInstance() 
 {
+  RemoveUnicodeEditHook ();
+
   if (!bWine)
     CoUninitialize ();
 	
