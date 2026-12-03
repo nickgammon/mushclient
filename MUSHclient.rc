@@ -139,6 +139,9 @@ IDR_NORMALTYPE          ICON    DISCARDABLE     "res\\MUSHclient.ico"
 #define _AFX_NO_OLE_RESOURCES
 #define _AFX_NO_TRACKER_RESOURCES
 
+// Application manifest (RT_MANIFEST = 24): makes the process code page UTF-8
+1 24 "res/utf8.manifest"
+
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED
 

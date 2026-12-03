@@ -43,15 +43,6 @@
         </application>
     </compatibility>
 
-    <!-- Make the ANSI code page UTF-8 (Windows 10 version 1903 and later).
-         All "A" APIs, edit controls and file names then use UTF-8, which is
-         what MUSHclient uses internally. Older Windows ignores this. -->
-    <asmv3:application>
-        <asmv3:windowsSettings xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">
-            <activeCodePage>UTF-8</activeCodePage>
-        </asmv3:windowsSettings>
-    </asmv3:application>
-
     <!-- Enable Common Controls v6 for visual styles -->
     <dependency>
         <dependentAssembly>
