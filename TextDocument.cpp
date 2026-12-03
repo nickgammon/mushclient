@@ -115,8 +115,47 @@ void CTextDocument::Dump(CDumpContext& dc) const
 
 void CTextDocument::Serialize(CArchive& ar)
 {
-	// CEditView contains an edit control which handles all serialization
-	((CTextView*)m_viewList.GetHead())->SerializeRaw(ar);
+  // When text is held as UTF-8, convert files in other encodings
+  // (UTF-16, or the old system code page) to UTF-8 as we load them.
+  if (ar.IsLoading () && App.m_bUTF8Process)
+    {
+    CFile * pFile = ar.GetFile ();
+    ULONGLONG iFileLength = pFile->GetLength ();
+    if (iFileLength > 0x7FFFFFF0)
+      AfxThrowArchiveException (CArchiveException::badIndex);
+
+    CString strText;
+    UINT iLength = (UINT) iFileLength;
+    char * p = strText.GetBuffer (iLength);
+    iLength = ar.Read (p, iLength);
+    strText.ReleaseBuffer (iLength);
+
+    const unsigned char * u = (const unsigned char *) (const char *) strText;
+
+    if (iLength >= 2 && u [0] == 0xFF && u [1] == 0xFE)
+      {
+      // UTF-16 little-endian with BOM
+      int iWide = (iLength - 2) / 2;
+      int iUTF8 = WideCharToMultiByte (CP_UTF8, 0, (LPCWSTR) (u + 2), iWide, NULL, 0, NULL, NULL);
+      CString strUTF8;
+      char * q = strUTF8.GetBuffer (iUTF8);
+      WideCharToMultiByte (CP_UTF8, 0, (LPCWSTR) (u + 2), iWide, q, iUTF8, NULL, NULL);
+      strUTF8.ReleaseBuffer (iUTF8);
+      strText = strUTF8;
+      }
+    else if (iLength >= 3 && u [0] == 0xEF && u [1] == 0xBB && u [2] == 0xBF)
+      strText = strText.Mid (3);    // UTF-8 with BOM
+    else
+      strText = LegacyTextToUTF8 (strText);
+
+    CMemFile fileMem ((BYTE *) (const char *) strText, strText.GetLength ());
+    CArchive arMem (&fileMem, CArchive::load);
+	  ((CTextView*)m_viewList.GetHead())->SerializeRaw(arMem);
+    arMem.Close ();
+    }
+  else
+	  // CEditView contains an edit control which handles all serialization
+	  ((CTextView*)m_viewList.GetHead())->SerializeRaw(ar);
 
   if (ar.IsLoading ())
     CreateMonitoringThread (ar.GetFile ()->GetFilePath ());

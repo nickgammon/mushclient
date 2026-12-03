@@ -103,6 +103,7 @@ enum { NONE,          // normal text
 
        // utf-8 modes
        HAVE_UTF8_CHARACTER,         // received 110 xxxxx, 1110 xxxx, or 11110 xxx
+       HAVE_DBCS_LEAD_BYTE,         // non-UTF-8 world: received the first byte of a double-byte character (eg. Big5)
 
 
        // mxp modes
@@ -874,7 +875,8 @@ public:
 
   unsigned short m_bAutoCopyInHTML;     // auto-copy to clipboard in HTML
   unsigned short m_iLineSpacing;        // line spacing, 0 to use font height
-  unsigned short m_bUTF_8;              // want UTF-8 support
+  unsigned short m_bUTF_8;              // server sends/receives UTF-8
+  long m_iServerCodePage;               // code page the server uses when not UTF-8 (0 = system default)
   unsigned short m_bConvertGAtoNewline; // convert IAC/GA or IAC/EOR to a newline
   unsigned short m_iCurrentActionSource;// what caused the current script to run
 
@@ -1605,6 +1607,14 @@ public:
   void LogLineInHTMLcolour (POSITION startpos);
   void LogCommand (const char * text);
   void OutputBadUTF8characters (void);
+
+  // UTF-8 support: is text held in memory (lines, triggers, scripts) UTF-8?
+  // Always true when the process code page is UTF-8, otherwise only for UTF-8 worlds
+  bool TextIsUTF8 (void) const;
+  // the code page the server actually uses for non-UTF-8 worlds
+  UINT ServerCodePage (void) const;
+  // convert one complete character from the server's code page and display it
+  void OutputServerCodePageCharacter (void);
 
   BOOL OpenSession (void);
   void SetUpOutputWindow (void);

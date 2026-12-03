@@ -87,6 +87,7 @@ int i;
   m_tLastGroupMessageTime = 0;
   m_bOmitFromCommandHistory = false;
   m_bUTF_8 = false;
+  m_iServerCodePage = 0;
   m_bWorldClosing = false;
   m_bInSendToScript = true;
 

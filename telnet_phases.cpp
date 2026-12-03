@@ -903,7 +903,7 @@ void CMUSHclientDoc::OutputBadUTF8characters (void)
     {
     // convert ANSI to Unicode:
     WCHAR sUnicode [1];
-    MultiByteToWideChar (CP_THREAD_ACP, MB_PRECOMPOSED, (const char *) &m_UTF8Sequence [i], 1, sUnicode, 1); 
+    MultiByteToWideChar (GetSystemLegacyCodePage (), MB_PRECOMPOSED, (const char *) &m_UTF8Sequence [i], 1, sUnicode, 1); 
     // now convert Unicode to UTF8
     char sOutput [5];
     memset (sOutput, 0, sizeof sOutput);  // ensure trailing null
@@ -918,6 +918,40 @@ void CMUSHclientDoc::OutputBadUTF8characters (void)
 // test data: testing \C5\87\C4\A8\C4\86\C4\B6 Gammon and now: \C6 <---
 
 // here when getting second or subsequent bytes of a UTF8 character
+// non-UTF-8 world with UTF-8 held internally: convert the character
+// in m_UTF8Sequence (1 or 2 bytes) from the server's code page and display it
+void CMUSHclientDoc::OutputServerCodePageCharacter (void)
+  {
+  int iLength = strlen ((const char *) m_UTF8Sequence);
+
+  if (iLength > 0)
+    {
+    CString strCharacter = CodePageToUTF8 ((const char *) m_UTF8Sequence, 
+                                           iLength, 
+                                           ServerCodePage ());
+    AddToLine (strCharacter, 0);
+    m_cLastChar = m_UTF8Sequence [iLength - 1];
+    }
+
+  m_phase = NONE;
+  } // end of CMUSHclientDoc::OutputServerCodePageCharacter
+
+bool CMUSHclientDoc::TextIsUTF8 (void) const
+  {
+  return m_bUTF_8 || App.m_bUTF8Process;
+  } // end of CMUSHclientDoc::TextIsUTF8
+
+UINT CMUSHclientDoc::ServerCodePage (void) const
+  {
+  if (m_bUTF_8)
+    return CP_UTF8;
+
+  if (m_iServerCodePage > 0 && IsValidCodePage ((UINT) m_iServerCodePage))
+    return (UINT) m_iServerCodePage;
+
+  return GetSystemLegacyCodePage ();
+  } // end of CMUSHclientDoc::ServerCodePage
+
 void CMUSHclientDoc::Phase_UTF8 (const unsigned char c)
   {
 

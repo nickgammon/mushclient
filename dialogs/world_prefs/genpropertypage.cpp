@@ -1731,7 +1731,7 @@ try
   free (p);   // remove memory allocated in CMemFile
   p = NULL;
 
-  putontoclipboard (strXML, m_doc->m_bUTF_8);
+  putontoclipboard (strXML, m_doc->TextIsUTF8 ());
 
   }   // end of try block
 
@@ -1752,7 +1752,7 @@ void CGenPropertyPage::OnPasteItem()
   {
 CString strContents; 
 
-  if (!GetClipboardContents (strContents, m_doc->m_bUTF_8, false))
+  if (!GetClipboardContents (strContents, m_doc->TextIsUTF8 (), false))
     return; // can't do it
 
   GetSelectedItem (); // in case we re-load list

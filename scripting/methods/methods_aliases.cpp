@@ -169,7 +169,7 @@ bool bReplace = false;
     {
     regexp = regcomp (strRegexp, (Flags & eIgnoreAliasCase ? PCRE_CASELESS : 0)
 #if ALIASES_USE_UTF8
-                                  | (m_bUTF_8 ? PCRE_UTF8 : 0)
+                                  | (TextIsUTF8 () ? PCRE_UTF8 : 0)
 #endif // ALIASES_USE_UTF8
         );
     }   // end of try
@@ -748,7 +748,7 @@ bool bChanged;
           {
           regexp = regcomp (strRegexp, (Alias_item->bIgnoreCase ? PCRE_CASELESS : 0)
 #if ALIASES_USE_UTF8
-                             | (m_bUTF_8 ? PCRE_UTF8 : 0)
+                             | (TextIsUTF8 () ? PCRE_UTF8 : 0)
 #endif // ALIASES_USE_UTF8
               );
           }   // end of try

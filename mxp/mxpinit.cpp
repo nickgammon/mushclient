@@ -389,8 +389,14 @@ CString strReplacement;
         iResult += *p - '0';
         } // end of building up character
 
-      unsigned char cOneCharacterLine [2] = { (unsigned char) iResult, 0};
-      strReplacement = (char *) cOneCharacterLine;
+      // entity numbers are Unicode code points (Latin-1 for these ones)
+      if (m_bUTF8Process && iResult >= 0x80)
+        strReplacement = CodePointToUTF8 (iResult);
+      else
+        {
+        unsigned char cOneCharacterLine [2] = { (unsigned char) iResult, 0};
+        strReplacement = (char *) cOneCharacterLine;
+        }
       } // end of converting #&xxx;
 
     m_EntityMap.SetAt (strName, strReplacement);

@@ -3415,3 +3415,105 @@ const char *strnrchr(const char *s, const char c, size_t count)
     }
   return ret;
 } // end of strnrchr
+
+
+// ---------------------------------------------------------------------------
+//  UTF-8 support helpers
+// ---------------------------------------------------------------------------
+
+// The system's own ANSI code page. Under the activeCodePage=UTF-8 manifest
+// GetACP () returns 65001, so ask the locale for the code page it would
+// otherwise have been (eg. 1252 for English, 950 for Traditional Chinese).
+UINT GetSystemLegacyCodePage (void)
+  {
+  static UINT iCodePage = 0;
+
+  if (iCodePage == 0)
+    {
+    DWORD iValue = 0;
+    if (GetLocaleInfoW (LOCALE_SYSTEM_DEFAULT,
+                        LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
+                        (LPWSTR) &iValue,
+                        sizeof (iValue) / sizeof (WCHAR)) && 
+        iValue != 0 && iValue != CP_UTF8)
+      iCodePage = iValue;
+    else
+      iCodePage = 1252;   // Western European if all else fails
+    }
+
+  return iCodePage;
+  } // end of GetSystemLegacyCodePage
+
+bool IsValidUTF8 (const char * p, const int len)
+  {
+  int erroroffset;
+  return _pcre_valid_utf ((const unsigned char *) p, len, &erroroffset) <= 0;
+  } // end of IsValidUTF8
+
+CString CodePageToUTF8 (const char * p, const int len, const UINT iCodePage)
+  {
+  if (len <= 0)
+    return "";
+
+  if (iCodePage == CP_UTF8)
+    return CString (p, len);
+
+  int iWide = MultiByteToWideChar (iCodePage, 0, p, len, NULL, 0);
+  if (iWide <= 0)
+    return CString (p, len);
+
+  vector<WCHAR> vWide (iWide);
+  MultiByteToWideChar (iCodePage, 0, p, len, &vWide [0], iWide);
+
+  int iLength = WideCharToMultiByte (CP_UTF8, 0, &vWide [0], iWide, NULL, 0, NULL, NULL);
+  CString strResult;
+  char * buf = strResult.GetBuffer (iLength);
+  WideCharToMultiByte (CP_UTF8, 0, &vWide [0], iWide, buf, iLength, NULL, NULL);
+  strResult.ReleaseBuffer (iLength);
+  return strResult;
+  } // end of CodePageToUTF8
+
+CString UTF8ToCodePage (const char * p, const int len, const UINT iCodePage)
+  {
+  if (len <= 0)
+    return "";
+
+  if (iCodePage == CP_UTF8)
+    return CString (p, len);
+
+  int iWide = MultiByteToWideChar (CP_UTF8, 0, p, len, NULL, 0);
+  if (iWide <= 0)
+    return CString (p, len);
+
+  vector<WCHAR> vWide (iWide);
+  MultiByteToWideChar (CP_UTF8, 0, p, len, &vWide [0], iWide);
+
+  int iLength = WideCharToMultiByte (iCodePage, 0, &vWide [0], iWide, NULL, 0, NULL, NULL);
+  CString strResult;
+  char * buf = strResult.GetBuffer (iLength);
+  WideCharToMultiByte (iCodePage, 0, &vWide [0], iWide, buf, iLength, NULL, NULL);
+  strResult.ReleaseBuffer (iLength);
+  return strResult;
+  } // end of UTF8ToCodePage
+
+CString CodePointToUTF8 (const unsigned long iCodePoint)
+  {
+  if (iCodePoint > 0x10FFFF ||
+     (iCodePoint >= 0xD800 && iCodePoint <= 0xDFFF))   // surrogates are not characters
+    return "";
+
+  unsigned char buf [8];
+  int iLength = _pcre_ord2utf ((int) iCodePoint, buf);
+  return CString ((const char *) buf, iLength);
+  } // end of CodePointToUTF8
+
+CString LegacyTextToUTF8 (const CString & strText)
+  {
+  if (!App.m_bUTF8Process)
+    return strText;     // old behaviour: text stays in the system code page
+
+  if (IsValidUTF8 (strText, strText.GetLength ()))
+    return strText;     // pure ASCII, or already UTF-8
+
+  return CodePageToUTF8 (strText, strText.GetLength (), GetSystemLegacyCodePage ());
+  } // end of LegacyTextToUTF8

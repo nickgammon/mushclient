@@ -222,7 +222,7 @@ CAliasDlg dlg;
   alias_item->regexp = regcomp (strRegexp,
                                   (alias_item->bIgnoreCase  ? PCRE_CASELESS : 0)
 #if ALIASES_USE_UTF8
-                                  | (m_pDoc->m_bUTF_8 ? PCRE_UTF8 : 0)
+                                  | (m_pDoc->TextIsUTF8 () ? PCRE_UTF8 : 0)
 #endif // ALIASES_USE_UTF8
                                   );
 

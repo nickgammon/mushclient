@@ -809,6 +809,25 @@ extern "C" int _pcre_valid_utf(const unsigned char  *buf, int length, int * erro
 extern "C" int _pcre_ord2utf(int cvalue, unsigned char *buffer);
 extern "C" const unsigned char _pcre_utf8_table4[];
 
+// UTF-8 support
+//
+// When the manifest's activeCodePage = UTF-8 takes effect (Windows 10 1903+)
+// every ANSI API uses UTF-8, so all text inside MUSHclient is UTF-8. Text from
+// servers that use some other encoding is converted on the way in and out.
+
+// the system's "real" ANSI code page (GetACP returns 65001 under the UTF-8 manifest)
+UINT GetSystemLegacyCodePage (void);
+// is the buffer valid UTF-8?
+bool IsValidUTF8 (const char * p, const int len);
+// convert text in code page iCodePage to UTF-8
+CString CodePageToUTF8 (const char * p, const int len, const UINT iCodePage);
+// convert UTF-8 text to code page iCodePage (unmappable characters become '?')
+CString UTF8ToCodePage (const char * p, const int len, const UINT iCodePage);
+// convert a Unicode code point to UTF-8 (empty if invalid)
+CString CodePointToUTF8 (const unsigned long iCodePoint);
+// file content: if valid UTF-8 leave alone, otherwise convert from the legacy code page
+CString LegacyTextToUTF8 (const CString & strText);
+
 // i18n stuff
 
 // display a message box, using UTF-8 (not straight ASCII)

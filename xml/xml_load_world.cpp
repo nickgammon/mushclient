@@ -1347,7 +1347,7 @@ CString strVariable;
       {
       t->regexp = regcomp (strRegexp, (t->ignore_case ? PCRE_CASELESS : 0) |
                             (t->bMultiLine  ? PCRE_MULTILINE : 0) |
-                            (m_bUTF_8 ? PCRE_UTF8 : 0)
+                            (TextIsUTF8 () ? PCRE_UTF8 : 0)
         );
       }
     // catch regexp error and rethrow with proper message
@@ -1578,7 +1578,7 @@ CString strVariable;
       {
       a->regexp = regcomp (strRegexp, (a->bIgnoreCase ? PCRE_CASELESS : 0)
 #if ALIASES_USE_UTF8
-                                  | (m_bUTF_8 ? PCRE_UTF8 : 0)
+                                  | (TextIsUTF8 () ? PCRE_UTF8 : 0)
 #endif // ALIASES_USE_UTF8
         );
       }

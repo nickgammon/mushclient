@@ -16,7 +16,7 @@ BSTR CMUSHclientDoc::GetClipboard()
 {
 CString strContents; 
 
- GetClipboardContents (strContents, m_bUTF_8, false);   // no warning
+ GetClipboardContents (strContents, TextIsUTF8 (), false);   // no warning
 
 	return strContents.AllocSysString();
 }  // end of CMUSHclientDoc::GetClipboard
@@ -25,5 +25,5 @@ CString strContents;
 
 void CMUSHclientDoc::SetClipboard(LPCTSTR Text) 
 {
-putontoclipboard (Text, m_bUTF_8);
+putontoclipboard (Text, TextIsUTF8 ());
 }  // end of CMUSHclientDoc::SetClipboard

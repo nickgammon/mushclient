@@ -1054,7 +1054,7 @@ long CMUSHclientDoc::ChatPasteText(long ID)
 
 CString strContents; 
 
-  if (!GetClipboardContents (strContents, m_bUTF_8, false))
+  if (!GetClipboardContents (strContents, TextIsUTF8 (), false))
     return eClipboardEmpty; // can't do it
 
 CString strMessage;
@@ -1083,7 +1083,7 @@ long CMUSHclientDoc::ChatPasteEverybody()
 {
 CString strContents; 
 
-  if (!GetClipboardContents (strContents, m_bUTF_8, false))
+  if (!GetClipboardContents (strContents, TextIsUTF8 (), false))
     return eClipboardEmpty; // can't do it
 
 CString strMessage;

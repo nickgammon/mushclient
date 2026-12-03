@@ -61,6 +61,9 @@ if (m_ScriptEngine)
     // m_strScript now contains the entire script file
     m_strScript.ReleaseBuffer (fileScript.GetLength ());
 
+    // scripts written for older versions may be in the system code page
+    m_strScript = LegacyTextToUTF8 (m_strScript);
+
     // close the file in case they try to modify it
     fileScript.Close ();
 

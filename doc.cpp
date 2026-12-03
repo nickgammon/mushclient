@@ -775,7 +775,7 @@ void CMUSHclientDoc::SetUpOutputWindow (void)
   if (!m_pCurrentLine)
     {
     m_total_lines = 0;
-    m_pCurrentLine = new CLine (++m_total_lines, m_nWrapColumn, 0, WHITE, BLACK, m_bUTF_8);
+    m_pCurrentLine = new CLine (++m_total_lines, m_nWrapColumn, 0, WHITE, BLACK, TextIsUTF8 ());
     m_LineList.AddTail (m_pCurrentLine);
     }
 
@@ -1342,6 +1342,13 @@ CString str = strText;
 
    m_nTotalLinesSent++;   // count lines sent
 
+// text is UTF-8 internally; convert to what the server expects
+
+   // (if it isn't valid UTF-8 it probably came from an old script and is
+   //  already in the server's code page, so send it unchanged)
+   if (App.m_bUTF8Process && !m_bUTF_8 && IsValidUTF8 (str, str.GetLength ()))
+     str = UTF8ToCodePage (str, str.GetLength (), ServerCodePage ());
+
 // double IAC to IAC IAC
 
    if (!m_bDoNotTranslateIACtoIACIAC)
@@ -1643,7 +1650,7 @@ int saved_count;
     int iLineLength = m_pCurrentLine->len;
 
     // for Unicode the width of the line is characters, not stored bytes
-    if (m_bUTF_8)
+    if (TextIsUTF8 ())
        iLineLength = MultiByteToWideChar (CP_UTF8, 0, m_pCurrentLine->text, m_pCurrentLine->len, NULL, 0);
 
 /*
@@ -1663,7 +1670,7 @@ Unicode range              UTF-8 bytes
     int bNewCharacter = true;    // normally each character is a new one
 
     // but UTF-8 characters which have the high-order 2 bits == 80 are not
-    if (m_bUTF_8 && ((c & 0xC0) == 0x80))
+    if (TextIsUTF8 () && ((c & 0xC0) == 0x80))
        bNewCharacter = false;
 
   // in the Unicode case we are allocating 4 bytes per character so we shouldn't
@@ -1689,11 +1696,11 @@ Unicode range              UTF-8 bytes
           // don't test for Big5 if output buffer is UTF-8 (the tests would be wrong)
           if (c1 >= 0x81 && c1 <= 0xFE &&                               // first  Big5 character
             ((c2 >= 0x40 && c2 <= 0x7E) || (c2 >= 0xA1 && c2 <= 0xFE))  // second Big5 character
-              && !m_bUTF_8) // not for UTF-8
+              && !TextIsUTF8 ()) // not for UTF-8
             last_space = i++;  // remember position, skip the second byte
           else if (c1 >= 0xA1 && c1 <= 0xF7 && // first  GB2132 character
                    c2 >= 0xA1 && c2 <= 0xFE && // second GB2132 character
-                   !m_bUTF_8)  // // not for UTF-8
+                   !TextIsUTF8 ())  // // not for UTF-8
             last_space = i++;  // remember position, skip the second byte
           else if (c1 == ' ' && m_wrap)
             last_space = i;    // or split at a space
@@ -1900,6 +1907,17 @@ char cOneCharacterLine [2] = {0, 0};
 
 CLine * pOriginalLine = m_pCurrentLine;
 CString strOriginalText;
+CString strConvertedNote;
+
+  // Scripts written for older versions may Note text in the system code page.
+  // If we hold text as UTF-8, convert anything that isn't valid UTF-8.
+  if ((flags & NOTE_OR_COMMAND) && App.m_bUTF8Process && !IsValidUTF8 (lpszText, size))
+    {
+    strConvertedNote = CodePageToUTF8 (lpszText, size, GetSystemLegacyCodePage ());
+    lpszText = strConvertedNote;
+    size = strConvertedNote.GetLength ();
+    }
+
 CString strLine (lpszText, size);
 
   // cannot go very far without this - must be called at world loadup from a plugin OnPluginInstall
@@ -2044,6 +2062,11 @@ CString strLine (lpszText, size);
         {
         case HAVE_ESC:            Phase_ESC (c); continue;
         case HAVE_UTF8_CHARACTER: Phase_UTF8 (c); continue;
+        case HAVE_DBCS_LEAD_BYTE:
+            m_UTF8Sequence [1] = c;     // second byte of the character
+            m_UTF8Sequence [2] = 0;
+            OutputServerCodePageCharacter ();
+            continue;
 
         case HAVE_FOREGROUND_256_START:    // these 12 are similar to Phase_ANSI
         case HAVE_FOREGROUND_256_FINISH:
@@ -2219,6 +2242,20 @@ CString strLine (lpszText, size);
         OutputBadUTF8characters ();
       continue;  // we are done for now with this byte
       }  // end of high-order bit set with UTF-8 enabled
+
+    // Not a UTF-8 world, but we hold text internally as UTF-8 (UTF-8 process
+    // code page), so convert the character from the server's code page.
+    if (!(flags & NOTE_OR_COMMAND) && !m_bUTF_8 && App.m_bUTF8Process && 
+        (c & 0x80) && c != IAC)
+      {
+      m_UTF8Sequence [0] = c;
+      m_UTF8Sequence [1] = 0;  // null terminator
+      if (IsDBCSLeadByteEx (ServerCodePage (), c))
+        m_phase = HAVE_DBCS_LEAD_BYTE;   // wait for the second byte
+      else
+        OutputServerCodePageCharacter ();
+      continue;
+      }  // end of high-order bit set in a non-UTF-8 world
 
     cOneCharacterLine [0] = c;    // in case we need to use it as a string
 
@@ -2616,7 +2653,7 @@ POSITION pos;
                                 iFlags,       // style flags
                                 iForeColour,  
                                 iBackColour,
-                                m_bUTF_8);
+                                TextIsUTF8 ());
 
     m_pCurrentLine->flags = flags;
     pos = m_LineList.AddTail (m_pCurrentLine);
@@ -4047,7 +4084,7 @@ void CMUSHclientDoc::OnEditPastetomush()
 
 CString strClipboard;
 
-if (!GetClipboardContents (strClipboard, m_bUTF_8))
+if (!GetClipboardContents (strClipboard, TextIsUTF8 ()))
   return;
 
 CMemFile f ((unsigned char *) (const char *) strClipboard, strClipboard.GetLength ());
@@ -4928,7 +4965,7 @@ POSITION pos;
   m_pCurrentLine = new CLine (++m_total_lines, 
                               m_nWrapColumn,
                               0, WHITE, BLACK,
-                              m_bUTF_8);
+                              TextIsUTF8 ());
 
   m_LineList.AddTail (m_pCurrentLine);
 //  m_strCurrentLine.Empty ();
@@ -5001,7 +5038,7 @@ int iCurrentLine;
 
   // compile regular expression if needed
   if (bRegexp)
-    regexp = regcomp (strSearchString, (bMatchCase ? 0 : PCRE_CASELESS) | (m_bUTF_8 ? PCRE_UTF8 : 0));
+    regexp = regcomp (strSearchString, (bMatchCase ? 0 : PCRE_CASELESS) | (TextIsUTF8 () ? PCRE_UTF8 : 0));
 
 CString strFindString = strSearchString;
 CString strStatus = TFormat ("Recalling: %s", (LPCTSTR) strSearchString);
@@ -5197,7 +5234,7 @@ CRecallSearchDlg dlg (m_RecallFindInfo.m_strFindStringList);
 
   m_RecallFindInfo.m_bMatchCase    = dlg.m_bMatchCase;
   m_RecallFindInfo.m_bRegexp       = dlg.m_bRegexp;
-  m_RecallFindInfo.m_bUTF8         = m_bUTF_8;
+  m_RecallFindInfo.m_bUTF8         = TextIsUTF8 ();
   m_bRecallCommands = dlg.m_bCommands;
   m_bRecallOutput   = dlg.m_bOutput;
   m_bRecallNotes    = dlg.m_bNotes;

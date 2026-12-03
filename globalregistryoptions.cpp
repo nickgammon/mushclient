@@ -194,7 +194,9 @@ void CMUSHclientApp::LoadGlobalsFromDatabase (void)
           true,
           strDefault);
 
-    * (CString *) p = db_value.c_str ();
+    // values saved by older versions may be in the system code page
+    // (eg. a font or directory name), convert them if we use UTF-8
+    * (CString *) p = LegacyTextToUTF8 (db_value.c_str ());
 
     };
 

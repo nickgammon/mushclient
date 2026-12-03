@@ -374,7 +374,7 @@ CLine * pLine = pDoc->m_LineList.GetAt (pDoc->GetLinePosition (line));
     if (pDoc->m_font [styleIndex])
       dc.SelectObject(pDoc->m_font [styleIndex]);
 
-    if (pDoc->m_bUTF_8)
+    if (pDoc->TextIsUTF8 ())
       {
       int iUnicodeCharacters = MultiByteToWideChar (CP_UTF8, 0,     // do not use flag MB_PRECOMPOSED - doesn't work!
                             &pLine->text [thiscol], thislen,  // input
@@ -490,7 +490,7 @@ int iUnicodeCharacters = 0;
 
 // unicode conversion from UTF-8
 
-    if (pDoc->m_bUTF_8)
+    if (pDoc->TextIsUTF8 ())
       {
       iUnicodeCharacters = MultiByteToWideChar (CP_UTF8, 0,     // do not use flag MB_PRECOMPOSED - doesn't work!
                             &pLine->text [thiscol], thislen,  // input
@@ -542,7 +542,7 @@ int iUnicodeCharacters = 0;
       }
     else
       {
-      if (pDoc->m_bUTF_8)     // Unicode output
+      if (pDoc->TextIsUTF8 ())     // Unicode output
         ExtTextOutW(          // W = wide
                     pDC->m_hDC,
                     r.left,
@@ -1916,10 +1916,10 @@ long pixel;
         pixel = calculate_width (line, col, pDoc, dc) + pDoc->m_iPixelOffset + pLine->m_iPreambleOffset;
 
         // for a UTF-8 character, bypass the whole character not just one byte
-        if (pDoc->m_bUTF_8 && (col < pLine->len))
+        if (pDoc->TextIsUTF8 () && (col < pLine->len))
           {
-          int c = pLine->text [col];
-          if (c >= 128)
+          unsigned char c = pLine->text [col];
+          if (c >= 0xC0)    // lead byte of a multi-byte character
             col += _pcre_utf8_table4 [c & 0x3f];   // number of additional bytes
           }
 
@@ -1928,7 +1928,7 @@ long pixel;
 
   col--;    // columns are zero-relative
   // don't stop half-way through a UTF-8 character
-  if (pDoc->m_bUTF_8)
+  if (pDoc->TextIsUTF8 ())
     while ((col > 0) && (col < pLine->len) && (pLine->text [col] & 0xC0) == 0x80)
       col++;
 
@@ -1942,7 +1942,7 @@ long pixel;
       {
       col--;
       // don't stop half-way through a UTF-8 character
-      if (pDoc->m_bUTF_8)
+      if (pDoc->TextIsUTF8 ())
         while ((col > 0) && (pLine->text [col] & 0xC0) == 0x80)
           col--;
       }
@@ -3184,7 +3184,7 @@ CString strSelection;
     return;     // error in producing selection
     }
 
-  putontoclipboard (strSelection, pDoc->m_bUTF_8);
+  putontoclipboard (strSelection, pDoc->TextIsUTF8 ());
 
 }
 
@@ -5739,7 +5739,7 @@ ASSERT_VALID(pDoc);
             {
             CString strClipboard;
 
-            if (!GetClipboardContents (strClipboard, pDoc->m_bUTF_8))
+            if (!GetClipboardContents (strClipboard, pDoc->TextIsUTF8 ()))
               {
               pDoc->m_CurrentPlugin = NULL;
               return;
@@ -6285,7 +6285,7 @@ char * p = NULL;
 
     free (p);   // remove memory allocated in CMemFile
     p = NULL;
-    putontoclipboard (strSelection, pDoc->m_bUTF_8);
+    putontoclipboard (strSelection, pDoc->TextIsUTF8 ());
 
     }   // end of try block
 
@@ -6388,7 +6388,7 @@ long startcol,
   // compile regular expression
   try 
     {
-    regexp = regcomp (strText, (dlg.m_bMatchCase ?  0 : PCRE_CASELESS) | (pDoc->m_bUTF_8 ? PCRE_UTF8 : 0) );
+    regexp = regcomp (strText, (dlg.m_bMatchCase ?  0 : PCRE_CASELESS) | (pDoc->TextIsUTF8 () ? PCRE_UTF8 : 0) );
     }   // end of try
   catch(CException* e)
     {
@@ -6472,7 +6472,7 @@ CString strSelection;
   // compile regular expression
   try 
     {
-    regexp = regcomp (strText, (dlg.m_bMatchCase ?  0 : PCRE_CASELESS) | (pDoc->m_bUTF_8 ? PCRE_UTF8 : 0) );
+    regexp = regcomp (strText, (dlg.m_bMatchCase ?  0 : PCRE_CASELESS) | (pDoc->TextIsUTF8 () ? PCRE_UTF8 : 0) );
     }   // end of try
   catch(CException* e)
     {

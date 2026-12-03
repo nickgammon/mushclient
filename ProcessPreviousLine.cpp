@@ -559,7 +559,7 @@ assemble the full text of the original line.
   int iBad = -1;   // default to good, if not using UTF-8
   
   // check for bad UTF8 in the line - otherwise all triggers will fail
-  if (m_bUTF_8)
+  if (TextIsUTF8 ())
     {
     int erroroffset;
     iBad = _pcre_valid_utf ((const unsigned char *) (const char *) strCurrentLine, 
@@ -819,7 +819,7 @@ assemble the full text of the original line.
                                   m_iFlags,
                                   m_iForeColour,
                                   m_iBackColour,
-                                  m_bUTF_8);
+                                  TextIsUTF8 ());
       pos = m_LineList.AddTail (m_pCurrentLine);
 
       if (m_LineList.GetCount () % JUMP_SIZE == 1)
@@ -1105,7 +1105,7 @@ POSITION pos;
       if (trigger_item->iClipboardArg && 
           trigger_item->iClipboardArg >= 0 &&
           trigger_item->iClipboardArg < MAX_WILDCARDS)
-         putontoclipboard (trigger_item->wildcards [trigger_item->iClipboardArg].c_str (), m_bUTF_8);
+         putontoclipboard (trigger_item->wildcards [trigger_item->iClipboardArg].c_str (), TextIsUTF8 ());
 
       if (trigger_item->strLabel.IsEmpty ())
         Trace ("Matched trigger \"%s\"", (LPCTSTR) trigger_item->trigger);

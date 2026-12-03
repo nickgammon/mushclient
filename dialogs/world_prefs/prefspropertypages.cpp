@@ -2736,7 +2736,7 @@ void CPrefsP7::UnloadDialog (CDialog * pDlg, CObject * pItem)
   alias_item->regexp = regcomp (strRegexp,
                                   (alias_item->bIgnoreCase  ? PCRE_CASELESS : 0)
 #if ALIASES_USE_UTF8
-                                  | (m_pDoc->m_bUTF_8 ? PCRE_UTF8 : 0)
+                                  | (m_pDoc->TextIsUTF8 () ? PCRE_UTF8 : 0)
 #endif // ALIASES_USE_UTF8
                                   );
 
@@ -3595,7 +3595,7 @@ void CPrefsP8::InitDialog (CDialog * pDlg)
 
   dlg->m_pDoc = m_doc;
 
-  dlg->m_bUTF_8 = m_doc->m_bUTF_8;
+  dlg->m_bUTF_8 = m_doc->TextIsUTF8 ();
   dlg->m_ignore_case = m_doc->m_bDefaultTriggerIgnoreCase;
   dlg->m_colour = 0;    // no change
   dlg->m_sound_pathname = NOSOUNDLIT;
@@ -3645,7 +3645,7 @@ void CPrefsP8::LoadDialog (CDialog * pDlg, CObject * pItem)
 
   dlg->m_pDoc = m_doc;
 
-  dlg->m_bUTF_8 = m_doc->m_bUTF_8;
+  dlg->m_bUTF_8 = m_doc->TextIsUTF8 ();
   dlg->m_trigger = trigger_item->trigger;
   dlg->m_contents = trigger_item->contents;
   dlg->m_ignore_case = trigger_item->ignore_case;
@@ -3846,7 +3846,7 @@ void CPrefsP8::UnloadDialog (CDialog * pDlg, CObject * pItem)
   trigger_item->regexp = regcomp (strRegexp,
                                   (trigger_item->ignore_case  ? PCRE_CASELESS : 0) |
                                   (trigger_item->bMultiLine  ? PCRE_MULTILINE : 0) |
-                                  (m_doc->m_bUTF_8 ? PCRE_UTF8 : 0));
+                                  (m_doc->TextIsUTF8 () ? PCRE_UTF8 : 0));
 
   // add back execution time
   if (trigger_item->regexp)
@@ -4099,7 +4099,7 @@ void CPrefsP8::OnAddTrigger()
     dlg.m_strCustomName [i] = m_prefsp3->m_strCustomName [i];
     }
 
-  dlg.m_bUTF_8 = m_doc->m_bUTF_8;
+  dlg.m_bUTF_8 = m_doc->TextIsUTF8 ();
   OnAddItem (dlg);
 
   m_doc->SortTriggers ();
@@ -4123,7 +4123,7 @@ if (m_ctlUseDefaultTriggers.GetCheck () != 0 &&
     dlg.m_strCustomName [i] = m_prefsp3->m_strCustomName [i];
     }
 
-  dlg.m_bUTF_8 = m_doc->m_bUTF_8;
+  dlg.m_bUTF_8 = m_doc->TextIsUTF8 ();
   OnChangeItem (dlg);
 
   m_doc->SortTriggers ();

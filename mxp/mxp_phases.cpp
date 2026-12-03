@@ -12,6 +12,11 @@ void CMUSHclientDoc::Phase_MXP_ELEMENT (const unsigned char c)
     {
         // end of element
     case '>':
+        // non-UTF-8 server, but we hold text as UTF-8: convert hints, link text etc.
+        if (App.m_bUTF8Process && !m_bUTF_8)
+          m_strMXPstring = CodePageToUTF8 (m_strMXPstring, 
+                                           m_strMXPstring.GetLength (), 
+                                           ServerCodePage ());
         MXP_collected_element (); // we have an element now
         m_phase = NONE;
         break;
