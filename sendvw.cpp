@@ -312,6 +312,78 @@ BOOL CSendView::PreCreateWindow(CREATESTRUCT& cs)
 	return ret;
 }
 
+// Convert a window or class name for CreateWindowExW (leaving atoms alone)
+static LPCWSTR WideName (LPCTSTR sName, vector<WCHAR> & vBuffer)
+  {
+  if (sName == NULL || IS_INTRESOURCE (sName))
+    return (LPCWSTR) sName;
+
+  int iLength = MultiByteToWideChar (CP_ACP, 0, sName, -1, NULL, 0);
+  if (iLength <= 0)
+    iLength = 1;
+  vBuffer.assign (iLength, 0);
+  MultiByteToWideChar (CP_ACP, 0, sName, -1, &vBuffer [0], iLength);
+  return &vBuffer [0];
+  }  // end of WideName
+
+/*
+  An edit control created with CreateWindowExA keeps its text in a single-byte
+  code page internally, so pasting (say) U+2502 turns it into 0xA6 before we
+  ever see it, even though the process code page is UTF-8.
+
+  Creating it with CreateWindowExW makes the control store Unicode. MFC still
+  subclasses it with an ANSI window procedure, so GetWindowText, SetWindowText,
+  EM_REPLACESEL and so on are converted using the process code page (UTF-8).
+
+  This is CWnd::CreateEx with CreateWindowExW in place of CreateWindowEx.
+*/
+BOOL CSendView::CreateEx(DWORD dwExStyle, LPCTSTR lpszClassName,
+                         LPCTSTR lpszWindowName, DWORD dwStyle,
+                         int x, int y, int nWidth, int nHeight,
+                         HWND hWndParent, HMENU nIDorHMenu, LPVOID lpParam)
+  {
+  if (!App.m_bUTF8Process)
+    return CEditView::CreateEx (dwExStyle, lpszClassName, lpszWindowName, dwStyle,
+                                x, y, nWidth, nHeight, hWndParent, nIDorHMenu, lpParam);
+
+  CREATESTRUCT cs;
+  cs.dwExStyle = dwExStyle;
+  cs.lpszClass = lpszClassName;
+  cs.lpszName = lpszWindowName;
+  cs.style = dwStyle;
+  cs.x = x;
+  cs.y = y;
+  cs.cx = nWidth;
+  cs.cy = nHeight;
+  cs.hwndParent = hWndParent;
+  cs.hMenu = nIDorHMenu;
+  cs.hInstance = AfxGetInstanceHandle ();
+  cs.lpCreateParams = lpParam;
+
+  if (!PreCreateWindow (cs))
+    {
+    PostNcDestroy ();
+    return FALSE;
+    }
+
+  vector<WCHAR> vClass, vName;
+  LPCWSTR wClass = WideName (cs.lpszClass, vClass);
+  LPCWSTR wName  = WideName (cs.lpszName, vName);
+
+  AfxHookWindowCreate (this);
+  HWND hWnd = ::CreateWindowExW (cs.dwExStyle, wClass, wName, 
+                                 cs.style, cs.x, cs.y, cs.cx, cs.cy,
+                                 cs.hwndParent, cs.hMenu, cs.hInstance, cs.lpCreateParams);
+  if (!AfxUnhookWindowCreate ())
+    PostNcDestroy ();        // cleanup if CreateWindowEx fails too soon
+
+  if (hWnd == NULL)
+    return FALSE;
+
+  ASSERT (hWnd == m_hWnd); // should have been set in send msg hook
+  return TRUE;
+  }  // end of CSendView::CreateEx
+
 void CSendView::OnChar(UINT nChar, UINT nRepCnt, UINT nFlags) 
 {
 CMUSHclientDoc* pDoc = GetDocument();

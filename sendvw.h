@@ -91,6 +91,12 @@ public:
 	protected:
 	virtual void OnDraw(CDC* pDC);      // overridden to draw this view
 	virtual BOOL PreCreateWindow(CREATESTRUCT& cs);
+  // create the edit control as a Unicode window when the process code page is UTF-8
+  using CEditView::CreateEx;
+  virtual BOOL CreateEx(DWORD dwExStyle, LPCTSTR lpszClassName,
+                        LPCTSTR lpszWindowName, DWORD dwStyle,
+                        int x, int y, int nWidth, int nHeight,
+                        HWND hWndParent, HMENU nIDorHMenu, LPVOID lpParam = NULL);
 	virtual void OnActivateView(BOOL bActivate, CView* pActivateView, CView* pDeactiveView);
 	//}}AFX_VIRTUAL
 
