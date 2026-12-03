@@ -827,6 +827,12 @@ CString UTF8ToCodePage (const char * p, const int len, const UINT iCodePage);
 CString CodePointToUTF8 (const unsigned long iCodePoint);
 // file content: if valid UTF-8 leave alone, otherwise convert from the legacy code page
 CString LegacyTextToUTF8 (const CString & strText);
+// display width in columns of a character (0, 1 or 2), same rules as wcwidth ()
+int UnicodeCharWidth (const unsigned long cp);
+// decode one UTF-8 character, returning bytes used (invalid bytes decode as themselves)
+int UTF8DecodeChar (const unsigned char * p, const int len, unsigned long & cp);
+// display width in columns of UTF-8 text
+int UTF8DisplayWidth (const char * p, const int len);
 // make edit controls in dialogs Unicode (so they keep characters outside the old code page)
 void InstallUnicodeEditHook (void);
 void RemoveUnicodeEditHook (void);

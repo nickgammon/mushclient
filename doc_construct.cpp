@@ -199,6 +199,8 @@ int i;
   m_input_font = NULL;
   m_FontHeight = 0;
   m_FontWidth = 0;
+  m_iGridCellWidth = 0;
+  m_bOutputFontFixedPitch = false;
   m_InputFontHeight = 0;
   m_InputFontWidth = 0;
   m_total_lines = 0;

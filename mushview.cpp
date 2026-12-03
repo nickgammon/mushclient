@@ -84,6 +84,125 @@ CString strMXP_menu_item [MXP_MENU_COUNT];
 // for conversion to Unicode
 static WCHAR sUnicodeText [MAX_LINE_WIDTH];
 
+/*
+  Column grid for UTF-8 text in a fixed-pitch font.
+
+  Each character occupies exactly UnicodeCharWidth () columns (0, 1 or 2), which
+  is how MUSH servers measure text when they pad and wrap it. Glyphs that come
+  from fallback fonts (box drawing, symbols, CJK, emoji) often have a different
+  advance width, which used to push the rest of the line out of alignment.
+
+  Plain Latin text (below U+0300) is drawn in runs with every character pinned
+  to one cell. Anything else is drawn one cluster (character plus following
+  combining marks) at a time at its exact column.
+*/
+
+static INT iGridAdvance [MAX_LINE_WIDTH];
+
+static inline bool IsSimpleGridChar (const unsigned long cp)
+  {
+  return cp >= 0x20 && cp < 0x300 && (cp < 0x7F || cp >= 0xA0);
+  }
+
+// append a code point to a UTF-16 buffer, returns number of units added
+static inline int AppendUTF16 (WCHAR * buf, int iUsed, const int iMax, const unsigned long cp)
+  {
+  if (cp >= 0x10000)
+    {
+    if (iUsed + 2 > iMax)
+      return 0;
+    buf [iUsed]     = (WCHAR) (0xD800 + ((cp - 0x10000) >> 10));
+    buf [iUsed + 1] = (WCHAR) (0xDC00 + ((cp - 0x10000) & 0x3FF));
+    return 2;
+    }
+  if (iUsed + 1 > iMax)
+    return 0;
+  buf [iUsed] = (WCHAR) cp;
+  return 1;
+  }
+
+// pixel width of UTF-8 text on the grid
+static long GridTextWidth (const CMUSHclientDoc * pDoc, const char * p, const int len)
+  {
+  return (long) UTF8DisplayWidth (p, len) * pDoc->m_iGridCellWidth;
+  }
+
+// draw UTF-8 text on the grid, starting at (x, y)
+static void DrawGridText (HDC hdc, const CMUSHclientDoc * pDoc, 
+                          const int x, const int y, 
+                          const char * p, const int len)
+  {
+  const int iCell = pDoc->m_iGridCellWidth;
+  const unsigned char * u = (const unsigned char *) p;
+  int i = 0;      // byte position
+  int col = 0;    // column position
+
+  while (i < len)
+    {
+    unsigned long cp;
+    int n = UTF8DecodeChar (&u [i], len - i, cp);
+
+    // a run of simple characters, not counting one that has combining marks after it
+    if (IsSimpleGridChar (cp))
+      {
+      int iStartCol = col;
+      int iUnits = 0;
+      while (i < len && iUnits < MAX_LINE_WIDTH)
+        {
+        n = UTF8DecodeChar (&u [i], len - i, cp);
+        if (!IsSimpleGridChar (cp))
+          break;
+        // if a combining mark follows, leave this one to be drawn with it
+        if (i + n < len)
+          {
+          unsigned long next;
+          UTF8DecodeChar (&u [i + n], len - i - n, next);
+          if (UnicodeCharWidth (next) == 0)
+            break;
+          }
+        sUnicodeText [iUnits] = (WCHAR) cp;
+        iGridAdvance [iUnits] = iCell;
+        iUnits++;
+        i += n;
+        col++;
+        }
+
+      if (iUnits > 0)
+        {
+        ExtTextOutW (hdc, x + iStartCol * iCell, y, 0, NULL, 
+                     sUnicodeText, iUnits, iGridAdvance);
+        continue;
+        }
+      // otherwise fall through and draw it as a cluster
+      n = UTF8DecodeChar (&u [i], len - i, cp);
+      }
+
+    // one cluster: this character plus any zero-width characters after it
+    int iWidth = UnicodeCharWidth (cp);
+    int iUnits = AppendUTF16 (sUnicodeText, 0, MAX_LINE_WIDTH, cp);
+    i += n;
+    while (i < len)
+      {
+      unsigned long next;
+      int m = UTF8DecodeChar (&u [i], len - i, next);
+      if (UnicodeCharWidth (next) != 0)
+        break;
+      iUnits += AppendUTF16 (sUnicodeText, iUnits, MAX_LINE_WIDTH, next);
+      i += m;
+      }
+
+    if (iUnits > 0)
+      ExtTextOutW (hdc, x + col * iCell, y, 0, NULL, sUnicodeText, iUnits, NULL);
+    col += iWidth;
+    }   // end of while
+
+  } // end of DrawGridText
+
+static inline bool UseGrid (const CMUSHclientDoc * pDoc)
+  {
+  return pDoc->TextIsUTF8 () && pDoc->m_bOutputFontFixedPitch;
+  }
+
 int iAction = 0;
 
 /////////////////////////////////////////////////////////////////////////////
@@ -374,7 +493,9 @@ CLine * pLine = pDoc->m_LineList.GetAt (pDoc->GetLinePosition (line));
     if (pDoc->m_font [styleIndex])
       dc.SelectObject(pDoc->m_font [styleIndex]);
 
-    if (pDoc->TextIsUTF8 ())
+    if (UseGrid (pDoc))
+      textsize.cx = GridTextWidth (pDoc, &pLine->text [thiscol], thislen);
+    else if (pDoc->TextIsUTF8 ())
       {
       int iUnicodeCharacters = MultiByteToWideChar (CP_UTF8, 0,     // do not use flag MB_PRECOMPOSED - doesn't work!
                             &pLine->text [thiscol], thislen,  // input
@@ -490,7 +611,12 @@ int iUnicodeCharacters = 0;
 
 // unicode conversion from UTF-8
 
-    if (pDoc->TextIsUTF8 ())
+    if (UseGrid (pDoc))
+      {
+      textsize.cx = GridTextWidth (pDoc, &pLine->text [thiscol], thislen);
+      textsize.cy = pDoc->m_FontHeight;
+      }
+    else if (pDoc->TextIsUTF8 ())
       {
       iUnicodeCharacters = MultiByteToWideChar (CP_UTF8, 0,     // do not use flag MB_PRECOMPOSED - doesn't work!
                             &pLine->text [thiscol], thislen,  // input
@@ -542,7 +668,9 @@ int iUnicodeCharacters = 0;
       }
     else
       {
-      if (pDoc->TextIsUTF8 ())     // Unicode output
+      if (UseGrid (pDoc))      // Unicode output on a column grid
+        DrawGridText (pDC->m_hDC, pDoc, r.left, r.top, &pLine->text [thiscol], thislen);
+      else if (pDoc->TextIsUTF8 ())     // Unicode output
         ExtTextOutW(          // W = wide
                     pDC->m_hDC,
                     r.left,

@@ -1194,6 +1194,8 @@ public:
   CFont * m_font [16];     // 16 fonts - normal, bold, italic, bold-normal etc.
   int m_FontHeight,
       m_FontWidth; 
+  int  m_iGridCellWidth;      // advance of one column (normal output font) when drawing on a grid
+  bool m_bOutputFontFixedPitch; // output font is fixed-pitch, so we can draw on a column grid
 
   CFont * m_input_font;
   int m_InputFontHeight,

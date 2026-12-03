@@ -1647,11 +1647,9 @@ int saved_count;
   for (p = lpszText; *p; p++)
     {
     c = *p;
-    int iLineLength = m_pCurrentLine->len;
-
-    // for Unicode the width of the line is characters, not stored bytes
-    if (TextIsUTF8 ())
-       iLineLength = MultiByteToWideChar (CP_UTF8, 0, m_pCurrentLine->text, m_pCurrentLine->len, NULL, 0);
+    int iLineLength = m_pCurrentLine->len;   // width of the line so far, in columns
+    int iCharWidth = 1;                      // width of the character we are adding
+    const bool bUTF8 = TextIsUTF8 ();
 
 /*
 Unicode range              UTF-8 bytes
@@ -1670,13 +1668,30 @@ Unicode range              UTF-8 bytes
     int bNewCharacter = true;    // normally each character is a new one
 
     // but UTF-8 characters which have the high-order 2 bits == 80 are not
-    if (TextIsUTF8 () && ((c & 0xC0) == 0x80))
+    if (bUTF8 && ((c & 0xC0) == 0x80))
        bNewCharacter = false;
+
+    // For UTF-8 we measure in display columns (like the server does), not bytes:
+    // CJK and emoji take 2 columns, combining marks take none.
+    if (bUTF8 && bNewCharacter)
+      {
+      iLineLength = UTF8DisplayWidth (m_pCurrentLine->text, m_pCurrentLine->len);
+      if (c >= 0x80)
+        {
+        unsigned long cp;
+        UTF8DecodeChar ((const unsigned char *) p, 4, cp);  // stops at the null terminator
+        iCharWidth = UnicodeCharWidth (cp);
+        }
+      // never separate a combining mark (accent etc.) from the character before it
+      if (iCharWidth == 0 && m_pCurrentLine->len > 0)
+        bNewCharacter = false;
+      }
 
   // in the Unicode case we are allocating 4 bytes per character so we shouldn't
   // overshoot the allocated memory, but just in case, we test that we don't
 
-    if (((iLineLength >= m_nWrapColumn) && bNewCharacter) ||  // usual case
+    // (for one-column characters this is the same as iLineLength >= m_nWrapColumn)
+    if (((iLineLength + iCharWidth > m_nWrapColumn) && bNewCharacter) ||  // usual case
         (m_pCurrentLine->len >= m_pCurrentLine->iMemoryAllocated))  // emergency bail-out
       {
 
@@ -1686,7 +1701,8 @@ Unicode range              UTF-8 bytes
 
       // see if we can split at a multibyte character or a space (whichever comes last)
 
-      if (m_pCurrentLine->len >= m_nWrapColumn &&
+      if ((bUTF8 ? iLineLength + iCharWidth > m_nWrapColumn 
+                 : m_pCurrentLine->len >= m_nWrapColumn) &&
           m_pCurrentLine->len >= 2)
         {
         for (int i = 0; i < m_pCurrentLine->len - 1; i++)
@@ -1712,8 +1728,14 @@ Unicode range              UTF-8 bytes
 
         } // end of checking for a space, Big5 or GB2132 break point
 
+      // width of what would move to the next line (from the space onwards)
+      int iTailWidth = m_pCurrentLine->len - last_space;
+      if (bUTF8 && last_space >= 0)
+        iTailWidth = UTF8DisplayWidth (&m_pCurrentLine->text [last_space], 
+                                       m_pCurrentLine->len - last_space);
+
       if (last_space < 0 ||   // if no break point found, break anyway at end of line
-        (m_pCurrentLine->len - last_space) >= m_nWrapColumn)
+        iTailWidth + iCharWidth > m_nWrapColumn)  // or the word wouldn't fit on a line anyway
           StartNewLine_KeepPreviousStyle (flags);
       else
         {
@@ -3453,6 +3475,13 @@ int i;
       m_FontHeight = tm.tmHeight; 
 
     m_FontWidth = tm.tmAveCharWidth; 
+
+    // column grid: one cell is the width of a character in the normal font
+    // (TMPF_FIXED_PITCH is set for *variable* pitch fonts, despite the name)
+    dc.SelectObject(m_font [0]);
+    dc.GetTextMetrics(&tm);
+    m_iGridCellWidth = tm.tmAveCharWidth;
+    m_bOutputFontFixedPitch = (tm.tmPitchAndFamily & TMPF_FIXED_PITCH) == 0 && m_iGridCellWidth > 0;
 
     for(POSITION pos=GetFirstViewPosition();pos!=NULL;)
     	{
