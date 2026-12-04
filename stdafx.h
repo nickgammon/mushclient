@@ -867,8 +867,6 @@ long ValidateBrushStyle (const long BrushStyle,
 // however not at runtime (ie. they are in a table, and the table lookup will be translated)
 #define Translate_NoOp(string) (string)
 
-#define ALIASES_USE_UTF8 0
-
 #define IsCTRLpressed()  ( (GetKeyState(VK_CONTROL) & (1 << (sizeof(SHORT)*8-1))) != 0 )
 #define IsSHIFTpressed() ( (GetKeyState(VK_SHIFT) & (1 << (sizeof(SHORT)*8-1))) != 0   )
 

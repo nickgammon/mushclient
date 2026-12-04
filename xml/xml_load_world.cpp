@@ -1577,9 +1577,7 @@ CString strVariable;
     try
       {
       a->regexp = regcomp (strRegexp, (a->bIgnoreCase ? PCRE_CASELESS : 0)
-#if ALIASES_USE_UTF8
-                                  | (TextIsUTF8 () ? PCRE_UTF8 : 0)
-#endif // ALIASES_USE_UTF8
+                                  | (App.m_bUTF8Process ? PCRE_UTF8 : 0)
         );
       }
     // catch regexp error and rethrow with proper message

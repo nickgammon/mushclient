@@ -2735,9 +2735,7 @@ void CPrefsP7::UnloadDialog (CDialog * pDlg, CObject * pItem)
 
   alias_item->regexp = regcomp (strRegexp,
                                   (alias_item->bIgnoreCase  ? PCRE_CASELESS : 0)
-#if ALIASES_USE_UTF8
-                                  | (m_pDoc->TextIsUTF8 () ? PCRE_UTF8 : 0)
-#endif // ALIASES_USE_UTF8
+                                  | (App.m_bUTF8Process ? PCRE_UTF8 : 0)
                                   );
 
 // NB - also see MapDlg.cpp for alias processing

@@ -171,7 +171,7 @@ void CAliasDlg::DoDataExchange(CDataExchange* pDX)
     if (m_bRegexp)
       {
       if (!CheckRegularExpression (m_name, (m_bIgnoreCase ?  0 : PCRE_CASELESS) 
-          | (m_pDoc->TextIsUTF8 () ? PCRE_UTF8 : 0)
+          | (App.m_bUTF8Process ? PCRE_UTF8 : 0)   // commands are UTF-8 only then
           ))
         {   // failed check
         DDX_Text(pDX, IDC_ALIAS_NAME, m_name);

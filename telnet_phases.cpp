@@ -652,6 +652,54 @@ where:
 
 */
 
+// Names a server may use for a Windows code page, most specific first.
+// Every code page we support is a superset of ASCII, so US-ASCII is always acceptable too.
+static void CodePageCharsetNames (const UINT iCodePage, vector <CString> & v)
+  {
+  CString s;
+
+  switch (iCodePage)
+    {
+    case CP_UTF8: v.push_back ("UTF-8"); v.push_back ("UTF8"); return;  // not ASCII-only
+    case 1252:  v.push_back ("WINDOWS-1252"); v.push_back ("CP1252");
+                v.push_back ("ISO-8859-1"); v.push_back ("ISO_8859-1"); v.push_back ("LATIN1");
+                break;
+    case 437:   v.push_back ("IBM437"); v.push_back ("CP437"); break;
+    case 850:   v.push_back ("IBM850"); v.push_back ("CP850"); break;
+    case 866:   v.push_back ("IBM866"); v.push_back ("CP866"); break;
+    case 20866: v.push_back ("KOI8-R"); break;
+    case 21866: v.push_back ("KOI8-U"); break;
+    case 932:   v.push_back ("SHIFT_JIS"); v.push_back ("SJIS");
+                v.push_back ("WINDOWS-31J"); v.push_back ("CP932");
+                break;
+    case 936:   v.push_back ("GBK"); v.push_back ("CP936"); v.push_back ("GB2312"); break;
+    case 949:   v.push_back ("EUC-KR"); v.push_back ("CP949"); break;
+    case 950:   v.push_back ("BIG5"); v.push_back ("CP950"); break;
+    case 54936: v.push_back ("GB18030"); break;
+    case 20127: break;
+    default:
+      if (iCodePage >= 1250 && iCodePage <= 1258)
+        {
+        s.Format ("WINDOWS-%u", iCodePage); v.push_back (s);
+        s.Format ("CP%u", iCodePage);       v.push_back (s);
+        }
+      else if (iCodePage >= 28591 && iCodePage <= 28605)
+        {
+        s.Format ("ISO-8859-%u", iCodePage - 28590);
+        v.push_back (s);
+        }
+      else
+        {
+        s.Format ("CP%u", iCodePage);
+        v.push_back (s);
+        }
+      break;
+    } // end of switch
+
+  v.push_back ("US-ASCII");
+  v.push_back ("ASCII");
+  } // end of CodePageCharsetNames
+
 void CMUSHclientDoc::Handle_TELOPT_CHARSET ()
   {
   // must have at least REQUEST DELIM NAME [ DELIM NAME2 ...]
@@ -669,44 +717,47 @@ void CMUSHclientDoc::Handle_TELOPT_CHARSET ()
   StringToVector (m_IAC_subnegotiation_data.substr (2), v, delim, false);
 
   bool found = false;
-  CString strCharset = "US-ASCII"; // default
 
   if (m_font)
     {
 
-    // hack! ugh.
-    if (m_bUTF_8)
-       strCharset = "UTF-8";
+    // the encoding this world really uses on the wire: UTF-8, or its server code page
+    vector <CString> vOurs;
+    CodePageCharsetNames (ServerCodePage (), vOurs);
 
-    for (vector<string>::const_iterator i = v.begin (); i != v.end (); i++)
-      if (i->c_str () == strCharset)
-        {
-        found = true;
+    // our best name that the server offered (names are case-insensitive)
+    for (vector<CString>::const_iterator ours = vOurs.begin (); 
+         !found && ours != vOurs.end (); ours++)
+      for (vector<string>::const_iterator i = v.begin (); i != v.end (); i++)
+        if (ours->CompareNoCase (i->c_str ()) == 0)
+          {
+          found = true;
 
-        unsigned char p1 [] = { IAC, SB, TELOPT_CHARSET, 2 };  // 2 = accepted
-        unsigned char p2 [] = { IAC, SE }; 
-        unsigned char sResponse [40];
-        int iLength = 0;
+          unsigned char p1 [] = { IAC, SB, TELOPT_CHARSET, 2 };  // 2 = accepted
+          unsigned char p2 [] = { IAC, SE }; 
+          unsigned char sResponse [40];
+          int iLength = 0;
 
-        // build up response, eg. IAC, SB, TELOPT_CHARSET, 2, "UTF-8", IAC, SE 
+          // build up response, eg. IAC, SB, TELOPT_CHARSET, 2, "UTF-8", IAC, SE 
 
-        // preamble
-        memcpy (sResponse, p1, sizeof p1);
-        iLength += sizeof p1;
+          // preamble
+          memcpy (sResponse, p1, sizeof p1);
+          iLength += sizeof p1;
 
-        // ensure max of 20 so we don't overflow the field
-        CString strTemp = strCharset.Left (20);
+          // reply with the name as the server spelt it,
+          // ensuring a max of 20 so we don't overflow the field
+          CString strTemp = CString (i->c_str ()).Left (20);
 
-        memcpy (&sResponse [iLength], strTemp, strTemp.GetLength ());
-        iLength += strTemp.GetLength ();
+          memcpy (&sResponse [iLength], strTemp, strTemp.GetLength ());
+          iLength += strTemp.GetLength ();
 
-        // postamble
-        memcpy (&sResponse [iLength], p2, sizeof p2);
-        iLength += sizeof p2;
+          // postamble
+          memcpy (&sResponse [iLength], p2, sizeof p2);
+          iLength += sizeof p2;
 
-        SendPacket (sResponse, iLength);
-
-        }
+          SendPacket (sResponse, iLength);
+          break;
+          }
     } // end of having an output font
 
   if (!found)
