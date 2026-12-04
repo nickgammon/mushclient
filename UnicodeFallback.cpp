@@ -46,6 +46,7 @@ namespace
     {
     LOGFONTW lf;
     FLOAT fEmSize;
+    bool bEmoji;
     IDWriteTextFormat * pFormat;
     };
 
@@ -277,15 +278,20 @@ namespace
     pFont->Release ();
     }   // end of FamilyNameFromLogFont
 
-  IDWriteTextFormat * GetTextFormat (const LOGFONTW & lf, const FLOAT fEmSize)
+  // bEmoji: start with the colour emoji font rather than the output font
+  IDWriteTextFormat * GetTextFormat (const LOGFONTW & lf, const FLOAT fEmSize, const bool bEmoji)
     {
     for (int i = 0; i < iFormatCacheCount; i++)
       if (FormatCache [i].fEmSize == fEmSize &&
+          FormatCache [i].bEmoji == bEmoji &&
           memcmp (&FormatCache [i].lf, &lf, sizeof lf) == 0)
         return FormatCache [i].pFormat;
 
     WCHAR sFamily [LF_FACESIZE + 64];
-    FamilyNameFromLogFont (lf, sFamily, LF_FACESIZE + 64);
+    if (bEmoji)
+      wcscpy_s (sFamily, LF_FACESIZE + 64, L"Segoe UI Emoji");
+    else
+      FamilyNameFromLogFont (lf, sFamily, LF_FACESIZE + 64);
 
     IDWriteTextFormat * pFormat = NULL;
     if (FAILED (pFactory->CreateTextFormat (
@@ -309,6 +315,7 @@ namespace
       entry.pFormat->Release ();
     entry.lf = lf;
     entry.fEmSize = fEmSize;
+    entry.bEmoji = bEmoji;
     entry.pFormat = pFormat;
     iFormatCacheNext = (iFormatCacheNext + 1) % FORMAT_CACHE_SIZE;
 
@@ -321,6 +328,27 @@ namespace
            (c >= 0x200B && c <= 0x200F) ||  // zero width space, joiners, marks
            (c >= 0x2060 && c <= 0x206F);    // word joiner and invisible operators
     }
+
+  // Is this cluster an emoji? Some emoji (such as U+2B50 star) are also in
+  // black-and-white symbol fonts, which Windows would otherwise pick first.
+  bool IsEmojiCluster (const WCHAR * s, const int n)
+    {
+    for (int i = 0; i < n; i++)
+      {
+      const WCHAR c = s [i];
+      if (c == 0xFE0F)    // emoji presentation requested
+        return true;
+      if (c >= 0xD800 && c <= 0xDBFF && i + 1 < n)
+        {
+        unsigned long cp = 0x10000 + ((c - 0xD800) << 10) + (s [i + 1] - 0xDC00);
+        if (cp >= 0x1F000 && cp <= 0x1FAFF)
+          return true;
+        }
+      if (c >= 0x2000 && c <= 0x2BFF && UnicodeCharWidth (c) == 2)
+        return true;
+      }
+    return false;
+    }   // end of IsEmojiCluster
 
   }   // end of anonymous namespace
 
@@ -417,7 +445,7 @@ bool DrawUnicodeFallback (HDC hdc,
   if (fEmSize <= 0.0f)
     return false;
 
-  IDWriteTextFormat * pFormat = GetTextFormat (lf, fEmSize);
+  IDWriteTextFormat * pFormat = GetTextFormat (lf, fEmSize, IsEmojiCluster (s, n));
   if (!pFormat)
     return false;
 

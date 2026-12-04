@@ -181,12 +181,18 @@ static void DrawGridText (HDC hdc, const CMUSHclientDoc * pDoc,
     int iWidth = UnicodeCharWidth (cp);
     int iUnits = AppendUTF16 (sUnicodeText, 0, MAX_LINE_WIDTH, cp);
     i += n;
+    // a zero-width joiner also pulls in the next character (emoji ZWJ sequences
+    // such as families are one picture spread over all their columns)
+    bool bJoin = false;
     while (i < len)
       {
       unsigned long next;
       int m = UTF8DecodeChar (&u [i], len - i, next);
-      if (UnicodeCharWidth (next) != 0)
+      int iNextWidth = UnicodeCharWidth (next);
+      if (iNextWidth != 0 && !bJoin)
         break;
+      iWidth += iNextWidth;
+      bJoin = next == 0x200D;
       iUnits += AppendUTF16 (sUnicodeText, iUnits, MAX_LINE_WIDTH, next);
       i += m;
       }
@@ -207,7 +213,8 @@ static void DrawGridText (HDC hdc, const CMUSHclientDoc * pDoc,
 
 // Byte offset of the start of the next user-perceived character after
 // position i: one code point plus any zero-width characters after it
-// (combining accents, variation selectors, skin-tone modifiers, joiners).
+// (combining accents, variation selectors, skin-tone modifiers, joiners),
+// and after a zero-width joiner the character it joins.
 static int NextClusterBoundary (const char * p, const int len, int i)
   {
   if (i >= len)
@@ -217,11 +224,13 @@ static int NextClusterBoundary (const char * p, const int len, int i)
   unsigned long cp;
   i += UTF8DecodeChar (&u [i], len - i, cp);
 
+  bool bJoin = false;   // after a zero-width joiner the next character belongs too
   while (i < len)
     {
     int n = UTF8DecodeChar (&u [i], len - i, cp);
-    if (UnicodeCharWidth (cp) != 0)
+    if (UnicodeCharWidth (cp) != 0 && !bJoin)
       break;
+    bJoin = cp == 0x200D;
     i += n;
     }
 
