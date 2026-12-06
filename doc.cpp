@@ -775,7 +775,7 @@ void CMUSHclientDoc::SetUpOutputWindow (void)
   if (!m_pCurrentLine)
     {
     m_total_lines = 0;
-    m_pCurrentLine = new CLine (++m_total_lines, m_nWrapColumn, 0, WHITE, BLACK, m_bUTF_8);
+    m_pCurrentLine = new CLine (++m_total_lines, m_nWrapColumn, 0, WHITE, BLACK, TextIsUTF8 ());
     m_LineList.AddTail (m_pCurrentLine);
     }
 
@@ -1342,6 +1342,13 @@ CString str = strText;
 
    m_nTotalLinesSent++;   // count lines sent
 
+// text is UTF-8 internally; convert to what the server expects
+
+   // (if it isn't valid UTF-8 it probably came from an old script and is
+   //  already in the server's code page, so send it unchanged)
+   if (App.m_bUTF8Process && !m_bUTF_8 && IsValidUTF8 (str, str.GetLength ()))
+     str = UTF8ToCodePage (str, str.GetLength (), ServerCodePage ());
+
 // double IAC to IAC IAC
 
    if (!m_bDoNotTranslateIACtoIACIAC)
@@ -1640,11 +1647,9 @@ int saved_count;
   for (p = lpszText; *p; p++)
     {
     c = *p;
-    int iLineLength = m_pCurrentLine->len;
-
-    // for Unicode the width of the line is characters, not stored bytes
-    if (m_bUTF_8)
-       iLineLength = MultiByteToWideChar (CP_UTF8, 0, m_pCurrentLine->text, m_pCurrentLine->len, NULL, 0);
+    int iLineLength = m_pCurrentLine->len;   // width of the line so far, in columns
+    int iCharWidth = 1;                      // width of the character we are adding
+    const bool bUTF8 = TextIsUTF8 ();
 
 /*
 Unicode range              UTF-8 bytes
@@ -1663,13 +1668,30 @@ Unicode range              UTF-8 bytes
     int bNewCharacter = true;    // normally each character is a new one
 
     // but UTF-8 characters which have the high-order 2 bits == 80 are not
-    if (m_bUTF_8 && ((c & 0xC0) == 0x80))
+    if (bUTF8 && ((c & 0xC0) == 0x80))
        bNewCharacter = false;
+
+    // For UTF-8 we measure in display columns (like the server does), not bytes:
+    // CJK and emoji take 2 columns, combining marks take none.
+    if (bUTF8 && bNewCharacter)
+      {
+      iLineLength = UTF8DisplayWidth (m_pCurrentLine->text, m_pCurrentLine->len);
+      if (c >= 0x80)
+        {
+        unsigned long cp;
+        UTF8DecodeChar ((const unsigned char *) p, 4, cp);  // stops at the null terminator
+        iCharWidth = UnicodeCharWidth (cp);
+        }
+      // never separate a combining mark (accent etc.) from the character before it
+      if (iCharWidth == 0 && m_pCurrentLine->len > 0)
+        bNewCharacter = false;
+      }
 
   // in the Unicode case we are allocating 4 bytes per character so we shouldn't
   // overshoot the allocated memory, but just in case, we test that we don't
 
-    if (((iLineLength >= m_nWrapColumn) && bNewCharacter) ||  // usual case
+    // (for one-column characters this is the same as iLineLength >= m_nWrapColumn)
+    if (((iLineLength + iCharWidth > m_nWrapColumn) && bNewCharacter) ||  // usual case
         (m_pCurrentLine->len >= m_pCurrentLine->iMemoryAllocated))  // emergency bail-out
       {
 
@@ -1679,7 +1701,8 @@ Unicode range              UTF-8 bytes
 
       // see if we can split at a multibyte character or a space (whichever comes last)
 
-      if (m_pCurrentLine->len >= m_nWrapColumn &&
+      if ((bUTF8 ? iLineLength + iCharWidth > m_nWrapColumn 
+                 : m_pCurrentLine->len >= m_nWrapColumn) &&
           m_pCurrentLine->len >= 2)
         {
         for (int i = 0; i < m_pCurrentLine->len - 1; i++)
@@ -1689,11 +1712,11 @@ Unicode range              UTF-8 bytes
           // don't test for Big5 if output buffer is UTF-8 (the tests would be wrong)
           if (c1 >= 0x81 && c1 <= 0xFE &&                               // first  Big5 character
             ((c2 >= 0x40 && c2 <= 0x7E) || (c2 >= 0xA1 && c2 <= 0xFE))  // second Big5 character
-              && !m_bUTF_8) // not for UTF-8
+              && !TextIsUTF8 ()) // not for UTF-8
             last_space = i++;  // remember position, skip the second byte
           else if (c1 >= 0xA1 && c1 <= 0xF7 && // first  GB2132 character
                    c2 >= 0xA1 && c2 <= 0xFE && // second GB2132 character
-                   !m_bUTF_8)  // // not for UTF-8
+                   !TextIsUTF8 ())  // // not for UTF-8
             last_space = i++;  // remember position, skip the second byte
           else if (c1 == ' ' && m_wrap)
             last_space = i;    // or split at a space
@@ -1705,8 +1728,14 @@ Unicode range              UTF-8 bytes
 
         } // end of checking for a space, Big5 or GB2132 break point
 
+      // width of what would move to the next line (from the space onwards)
+      int iTailWidth = m_pCurrentLine->len - last_space;
+      if (bUTF8 && last_space >= 0)
+        iTailWidth = UTF8DisplayWidth (&m_pCurrentLine->text [last_space], 
+                                       m_pCurrentLine->len - last_space);
+
       if (last_space < 0 ||   // if no break point found, break anyway at end of line
-        (m_pCurrentLine->len - last_space) >= m_nWrapColumn)
+        iTailWidth + iCharWidth > m_nWrapColumn)  // or the word wouldn't fit on a line anyway
           StartNewLine_KeepPreviousStyle (flags);
       else
         {
@@ -1900,6 +1929,17 @@ char cOneCharacterLine [2] = {0, 0};
 
 CLine * pOriginalLine = m_pCurrentLine;
 CString strOriginalText;
+CString strConvertedNote;
+
+  // Scripts written for older versions may Note text in the system code page.
+  // If we hold text as UTF-8, convert anything that isn't valid UTF-8.
+  if ((flags & NOTE_OR_COMMAND) && App.m_bUTF8Process && !IsValidUTF8 (lpszText, size))
+    {
+    strConvertedNote = CodePageToUTF8 (lpszText, size, GetSystemLegacyCodePage ());
+    lpszText = strConvertedNote;
+    size = strConvertedNote.GetLength ();
+    }
+
 CString strLine (lpszText, size);
 
   // cannot go very far without this - must be called at world loadup from a plugin OnPluginInstall
@@ -2044,6 +2084,11 @@ CString strLine (lpszText, size);
         {
         case HAVE_ESC:            Phase_ESC (c); continue;
         case HAVE_UTF8_CHARACTER: Phase_UTF8 (c); continue;
+        case HAVE_DBCS_LEAD_BYTE:
+            m_UTF8Sequence [1] = c;     // second byte of the character
+            m_UTF8Sequence [2] = 0;
+            OutputServerCodePageCharacter ();
+            continue;
 
         case HAVE_FOREGROUND_256_START:    // these 12 are similar to Phase_ANSI
         case HAVE_FOREGROUND_256_FINISH:
@@ -2219,6 +2264,20 @@ CString strLine (lpszText, size);
         OutputBadUTF8characters ();
       continue;  // we are done for now with this byte
       }  // end of high-order bit set with UTF-8 enabled
+
+    // Not a UTF-8 world, but we hold text internally as UTF-8 (UTF-8 process
+    // code page), so convert the character from the server's code page.
+    if (!(flags & NOTE_OR_COMMAND) && !m_bUTF_8 && App.m_bUTF8Process && 
+        (c & 0x80) && c != IAC)
+      {
+      m_UTF8Sequence [0] = c;
+      m_UTF8Sequence [1] = 0;  // null terminator
+      if (IsDBCSLeadByteEx (ServerCodePage (), c))
+        m_phase = HAVE_DBCS_LEAD_BYTE;   // wait for the second byte
+      else
+        OutputServerCodePageCharacter ();
+      continue;
+      }  // end of high-order bit set in a non-UTF-8 world
 
     cOneCharacterLine [0] = c;    // in case we need to use it as a string
 
@@ -2616,7 +2675,7 @@ POSITION pos;
                                 iFlags,       // style flags
                                 iForeColour,  
                                 iBackColour,
-                                m_bUTF_8);
+                                TextIsUTF8 ());
 
     m_pCurrentLine->flags = flags;
     pos = m_LineList.AddTail (m_pCurrentLine);
@@ -3417,6 +3476,13 @@ int i;
 
     m_FontWidth = tm.tmAveCharWidth; 
 
+    // column grid: one cell is the width of a character in the normal font
+    // (TMPF_FIXED_PITCH is set for *variable* pitch fonts, despite the name)
+    dc.SelectObject(m_font [0]);
+    dc.GetTextMetrics(&tm);
+    m_iGridCellWidth = tm.tmAveCharWidth;
+    m_bOutputFontFixedPitch = (tm.tmPitchAndFamily & TMPF_FIXED_PITCH) == 0 && m_iGridCellWidth > 0;
+
     for(POSITION pos=GetFirstViewPosition();pos!=NULL;)
     	{
     	CView* pView = GetNextView(pos);
@@ -4047,7 +4113,7 @@ void CMUSHclientDoc::OnEditPastetomush()
 
 CString strClipboard;
 
-if (!GetClipboardContents (strClipboard, m_bUTF_8))
+if (!GetClipboardContents (strClipboard, TextIsUTF8 ()))
   return;
 
 CMemFile f ((unsigned char *) (const char *) strClipboard, strClipboard.GetLength ());
@@ -4928,7 +4994,7 @@ POSITION pos;
   m_pCurrentLine = new CLine (++m_total_lines, 
                               m_nWrapColumn,
                               0, WHITE, BLACK,
-                              m_bUTF_8);
+                              TextIsUTF8 ());
 
   m_LineList.AddTail (m_pCurrentLine);
 //  m_strCurrentLine.Empty ();
@@ -5001,7 +5067,7 @@ int iCurrentLine;
 
   // compile regular expression if needed
   if (bRegexp)
-    regexp = regcomp (strSearchString, (bMatchCase ? 0 : PCRE_CASELESS) | (m_bUTF_8 ? PCRE_UTF8 : 0));
+    regexp = regcomp (strSearchString, (bMatchCase ? 0 : PCRE_CASELESS) | (TextIsUTF8 () ? PCRE_UTF8 : 0));
 
 CString strFindString = strSearchString;
 CString strStatus = TFormat ("Recalling: %s", (LPCTSTR) strSearchString);
@@ -5197,7 +5263,7 @@ CRecallSearchDlg dlg (m_RecallFindInfo.m_strFindStringList);
 
   m_RecallFindInfo.m_bMatchCase    = dlg.m_bMatchCase;
   m_RecallFindInfo.m_bRegexp       = dlg.m_bRegexp;
-  m_RecallFindInfo.m_bUTF8         = m_bUTF_8;
+  m_RecallFindInfo.m_bUTF8         = TextIsUTF8 ();
   m_bRecallCommands = dlg.m_bCommands;
   m_bRecallOutput   = dlg.m_bOutput;
   m_bRecallNotes    = dlg.m_bNotes;

@@ -72,6 +72,8 @@ public:
   CMapStringToString m_EntityMap;    // MXP entities we know of (eg. &lt; )
   CColoursMap        m_ColoursMap;   // MXP colours we know of (eg. blue)
 
+  bool m_bUTF8Process;   // true if the ANSI code page is UTF-8 (manifest activeCodePage)
+
   BOOL m_bUpdateActivity;
 
   bool m_bShowInitialDelay;

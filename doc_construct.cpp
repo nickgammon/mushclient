@@ -87,6 +87,7 @@ int i;
   m_tLastGroupMessageTime = 0;
   m_bOmitFromCommandHistory = false;
   m_bUTF_8 = false;
+  m_iServerCodePage = 0;
   m_bWorldClosing = false;
   m_bInSendToScript = true;
 
@@ -198,6 +199,8 @@ int i;
   m_input_font = NULL;
   m_FontHeight = 0;
   m_FontWidth = 0;
+  m_iGridCellWidth = 0;
+  m_bOutputFontFixedPitch = false;
   m_InputFontHeight = 0;
   m_InputFontWidth = 0;
   m_total_lines = 0;

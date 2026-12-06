@@ -193,6 +193,7 @@ IMPLEMENT_OLECREATE(CMUSHclientApp, "MUSHclient.Application",
 
 CMUSHclientApp::CMUSHclientApp()
 {
+  m_bUTF8Process = false;   // set properly in InitInstance
 	// TODO: add construction code here,
 	// Place all significant initialization in InitInstance
 
@@ -230,6 +231,15 @@ BOOL CMUSHclientApp::InitInstance()
 {
 
   m_whenClientStarted = CTime::GetCurrentTime();
+
+  // Windows 10 1903+ honours activeCodePage=UTF-8 in our manifest, which makes
+  // every ANSI API (edit controls, file names, window titles) use UTF-8.
+  // On older systems we keep the traditional behaviour.
+  m_bUTF8Process = GetACP () == CP_UTF8;
+
+  // dialogs are created by the ANSI dialog manager, so swap in Unicode edit controls
+  if (m_bUTF8Process)
+    InstallUnicodeEditHook ();
 
   char fullfilename [MAX_PATH];
 
@@ -1207,6 +1217,8 @@ void CMUSHclientApp::RestoreColumnConfiguration (LPCTSTR strName,
 
 int CMUSHclientApp::ExitInstance() 
 {
+  RemoveUnicodeEditHook ();
+
   if (!bWine)
     CoUninitialize ();
 	

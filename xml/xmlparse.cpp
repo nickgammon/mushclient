@@ -210,6 +210,11 @@ void CXMLparser::BuildStructure (CFile * file)
         (unsigned char) m_strxmlBuffer [1] == 0xBB &&
         (unsigned char) m_strxmlBuffer [2] == 0xBF)
       m_strxmlBuffer = m_strxmlBuffer.Mid (3);  // skip them
+    else
+      // No BOM. Files written by older versions are in the system code page
+      // (eg. iso-8859-1). If we hold text as UTF-8, convert anything that is
+      // not already valid UTF-8.
+      m_strxmlBuffer = LegacyTextToUTF8 (m_strxmlBuffer);
 
 
   // convert tabs to spaces, we don't want tabs in our data

@@ -176,6 +176,7 @@ tConfigurationNumericOption OptionsTable [] = {
 {"send_file_delay_per_lines",           1,     O(m_nFileDelayPerLines), 1, 100000}, 
 {"send_keep_alives",                    0,     O(m_bSendKeepAlives)}, 
 {"send_mxp_afk_response",               true,  O(m_bSendMXP_AFK_Response)}, 
+{"server_code_page",                    0,     O(m_iServerCodePage), 0, 65535},
 {"show_bold",                           false, O(m_bShowBold), 0, 0, OPT_UPDATE_VIEWS | OPT_UPDATE_OUTPUT_FONT},                         
 {"show_connect_disconnect",             true,  O(m_bShowConnectDisconnect)},            
 //{"show_grid_lines_in_list_views",       true,  O(m_bShowGridLinesInListViews)},            

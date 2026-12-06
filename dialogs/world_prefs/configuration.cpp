@@ -1547,7 +1547,7 @@ void CMUSHclientDoc:: SavePrefsP14 (CPrefsP14 &page14)
   {  
   DelayDebugMsg ("Saving", 14);
 
-  bool utf8Changed = m_bUTF_8 != page14.m_bUTF_8;
+  bool bWasUTF8Text = TextIsUTF8 ();
 
   m_font_height     = page14.m_font_height;  
   m_font_name       = page14.m_font_name;    
@@ -1557,6 +1557,9 @@ void CMUSHclientDoc:: SavePrefsP14 (CPrefsP14 &page14)
   m_indent_paras    = page14.m_indent_paras;
   m_enable_beeps    = page14.m_enable_beeps;
   m_bUTF_8          = page14.m_bUTF_8;
+
+  // only matters if the way we hold text in memory has changed
+  bool utf8Changed = bWasUTF8Text != TextIsUTF8 ();
   m_bLineInformation= page14.m_bLineInformation;
   m_bStartPaused    = page14.m_bStartPaused;
   m_bAutoFreeze     = page14.m_bAutoFreeze;
@@ -1594,7 +1597,7 @@ void CMUSHclientDoc:: SavePrefsP14 (CPrefsP14 &page14)
     // save current line text
     CString strLine = CString (m_pCurrentLine->text, m_pCurrentLine->len);
 
-    if (m_bUTF_8)
+    if (TextIsUTF8 ())
       m_pCurrentLine->iMemoryAllocated = MAX ((UINT) m_pCurrentLine->len, page14.m_nWrapColumn) * 4;
     else
       m_pCurrentLine->iMemoryAllocated = MAX ((UINT) m_pCurrentLine->len, page14.m_nWrapColumn);
@@ -1642,7 +1645,7 @@ void CMUSHclientDoc:: SavePrefsP14 (CPrefsP14 &page14)
 
     m_CurrentPlugin = NULL; // not in a plugin any more
 
-    if (counter && m_bUTF_8)
+    if (counter && TextIsUTF8 ())
       {
       ColourNote ("red", "", 
       Translate ("You have activated UTF-8 mode, but the above trigger(s) could not be automatically converted to UTF-8 "
@@ -2408,9 +2411,6 @@ void CMUSHclientDoc::OnGamePreferences()
 int CMUSHclientDoc::RecompileRegularExpressions ()
   {
     int iTriggerErrors = 0;
-#if ALIASES_USE_UTF8
-    int iAliasErrors = 0;
-#endif // ALIASES_USE_UTF8
 
   CString sPluginName = "main world";
 
@@ -2443,7 +2443,7 @@ int CMUSHclientDoc::RecompileRegularExpressions ()
         {
         pTrigger->regexp = regcomp (strRegexp, (pTrigger->ignore_case ? PCRE_CASELESS : 0) |
                                                (pTrigger->bMultiLine  ? PCRE_MULTILINE : 0) |
-                                               (m_bUTF_8 ? PCRE_UTF8 : 0)
+                                               (TextIsUTF8 () ? PCRE_UTF8 : 0)
                                                );
         }   // end of try
       catch(CException* e)
@@ -2457,53 +2457,12 @@ int CMUSHclientDoc::RecompileRegularExpressions ()
         } // end of catch
     }  // end of for each trigger
 
-#if ALIASES_USE_UTF8
-
-  for (pos = GetAliasMap ().GetStartPosition(); pos;)
-    {
-    CAlias * pAlias;
-    GetAliasMap ().GetNextAssoc (pos, strName, pAlias);
-
-    if (pAlias->regexp)
-      {
-      delete pAlias->regexp;    // get rid of old one
-      if (pAlias->bRegexp)
-        strRegexp = pAlias->name;
-      else
-        strRegexp = ConvertToRegularExpression (pAlias->name);
-      }
-
-      // compile regular expression
-      try 
-        {
-        pAlias->regexp = regcomp (strRegexp, (pAlias->bIgnoreCase ? PCRE_CASELESS : 0) |
-                                               (m_bUTF_8 ? PCRE_UTF8 : 0)
-                                               );
-        }   // end of try
-      catch(CException* e)
-        {
-        pAlias->regexp = NULL;
-        e->Delete ();
-        iAliasErrors++;
-        ColourNote ("red", "", 
-                     TFormat ("In %s, could not recompile alias  (%s) matching on: %s.",
-                              (LPCTSTR) sPluginName, (LPCTSTR) pAlias->strInternalName, (LPCTSTR) strRegexp));
-        } // end of catch
-    }  // end of for each alias
-
-#endif // ALIASES_USE_UTF8
 
   if (iTriggerErrors)
     ColourNote ("white", "red", 
                  TFormat ("In %s, %i trigger(s) could not be recompiled.",
                           (LPCTSTR) sPluginName, iTriggerErrors));
 
-#if ALIASES_USE_UTF8
-  if (iAliasErrors)
-    ColourNote ("white", "red", 
-                 TFormat ("In %s, %i alias(es) could not be recompiled.",
-                          (LPCTSTR) sPluginName, iAliasErrors));
-#endif // ALIASES_USE_UTF8
 
   return iTriggerErrors;
   } // end of CMUSHclientDoc::RecompileRegularExpressions

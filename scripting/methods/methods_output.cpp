@@ -280,7 +280,7 @@ POSITION pos;
                                 m_iFlags,
                                 m_iForeColour,
                                 m_iBackColour,
-                                m_bUTF_8);
+                                TextIsUTF8 ());
     pos = m_LineList.AddTail (m_pCurrentLine);
 
     if (m_LineList.GetCount () % JUMP_SIZE == 1)

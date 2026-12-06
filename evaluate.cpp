@@ -414,7 +414,7 @@ int iCount = GetTriggerArray ().GetSize ();    // how many there are
           trigger_item->regexp = regcomp (strRegexp,
                                           (trigger_item->ignore_case  ? PCRE_CASELESS : 0) |
                                           (trigger_item->bMultiLine  ? PCRE_MULTILINE : 0) |
-                                          (m_bUTF_8 ? PCRE_UTF8 : 0)
+                                          (TextIsUTF8 () ? PCRE_UTF8 : 0)
                                          );
           } // end of try
     	  catch(CException* e)
@@ -1386,7 +1386,7 @@ const char * pText,
 
               CString strClipboard;
 
-              if (GetClipboardContents (strClipboard, m_bUTF_8))
+              if (GetClipboardContents (strClipboard, TextIsUTF8 ()))
                 strOutput += strClipboard;
               else
                 if (bThrowExceptions)

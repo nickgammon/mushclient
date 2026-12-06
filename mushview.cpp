@@ -84,6 +84,164 @@ CString strMXP_menu_item [MXP_MENU_COUNT];
 // for conversion to Unicode
 static WCHAR sUnicodeText [MAX_LINE_WIDTH];
 
+/*
+  Column grid for UTF-8 text in a fixed-pitch font.
+
+  Each character occupies exactly UnicodeCharWidth () columns (0, 1 or 2), which
+  is how MUSH servers measure text when they pad and wrap it. Glyphs that come
+  from fallback fonts (box drawing, symbols, CJK, emoji) often have a different
+  advance width, which used to push the rest of the line out of alignment.
+
+  Plain Latin text (below U+0300) is drawn in runs with every character pinned
+  to one cell. Anything else is drawn one cluster (character plus following
+  combining marks) at a time at its exact column.
+*/
+
+static INT iGridAdvance [MAX_LINE_WIDTH];
+
+static inline bool IsSimpleGridChar (const unsigned long cp)
+  {
+  return cp >= 0x20 && cp < 0x300 && (cp < 0x7F || cp >= 0xA0);
+  }
+
+// append a code point to a UTF-16 buffer, returns number of units added
+static inline int AppendUTF16 (WCHAR * buf, int iUsed, const int iMax, const unsigned long cp)
+  {
+  if (cp >= 0x10000)
+    {
+    if (iUsed + 2 > iMax)
+      return 0;
+    buf [iUsed]     = (WCHAR) (0xD800 + ((cp - 0x10000) >> 10));
+    buf [iUsed + 1] = (WCHAR) (0xDC00 + ((cp - 0x10000) & 0x3FF));
+    return 2;
+    }
+  if (iUsed + 1 > iMax)
+    return 0;
+  buf [iUsed] = (WCHAR) cp;
+  return 1;
+  }
+
+// pixel width of UTF-8 text on the grid
+static long GridTextWidth (const CMUSHclientDoc * pDoc, const char * p, const int len)
+  {
+  return (long) UTF8DisplayWidth (p, len) * pDoc->m_iGridCellWidth;
+  }
+
+// draw UTF-8 text on the grid, starting at (x, y)
+static void DrawGridText (HDC hdc, const CMUSHclientDoc * pDoc, 
+                          const int x, const int y, 
+                          const char * p, const int len)
+  {
+  const int iCell = pDoc->m_iGridCellWidth;
+  const unsigned char * u = (const unsigned char *) p;
+  int i = 0;      // byte position
+  int col = 0;    // column position
+
+  while (i < len)
+    {
+    unsigned long cp;
+    int n = UTF8DecodeChar (&u [i], len - i, cp);
+
+    // a run of simple characters, not counting one that has combining marks after it
+    if (IsSimpleGridChar (cp))
+      {
+      int iStartCol = col;
+      int iUnits = 0;
+      while (i < len && iUnits < MAX_LINE_WIDTH)
+        {
+        n = UTF8DecodeChar (&u [i], len - i, cp);
+        if (!IsSimpleGridChar (cp))
+          break;
+        // if a combining mark follows, leave this one to be drawn with it
+        if (i + n < len)
+          {
+          unsigned long next;
+          UTF8DecodeChar (&u [i + n], len - i - n, next);
+          if (UnicodeCharWidth (next) == 0)
+            break;
+          }
+        sUnicodeText [iUnits] = (WCHAR) cp;
+        iGridAdvance [iUnits] = iCell;
+        iUnits++;
+        i += n;
+        col++;
+        }
+
+      if (iUnits > 0)
+        {
+        ExtTextOutW (hdc, x + iStartCol * iCell, y, 0, NULL, 
+                     sUnicodeText, iUnits, iGridAdvance);
+        continue;
+        }
+      // otherwise fall through and draw it as a cluster
+      n = UTF8DecodeChar (&u [i], len - i, cp);
+      }
+
+    // one cluster: this character plus any zero-width characters after it
+    int iWidth = UnicodeCharWidth (cp);
+    int iUnits = AppendUTF16 (sUnicodeText, 0, MAX_LINE_WIDTH, cp);
+    i += n;
+    // a zero-width joiner also pulls in the next character (emoji ZWJ sequences
+    // such as families are one picture spread over all their columns)
+    bool bJoin = false;
+    while (i < len)
+      {
+      unsigned long next;
+      int m = UTF8DecodeChar (&u [i], len - i, next);
+      int iNextWidth = UnicodeCharWidth (next);
+      if (iNextWidth != 0 && !bJoin)
+        break;
+      iWidth += iNextWidth;
+      bJoin = next == 0x200D;
+      iUnits += AppendUTF16 (sUnicodeText, iUnits, MAX_LINE_WIDTH, next);
+      i += m;
+      }
+
+    if (iUnits > 0)
+      {
+      // characters the font lacks, and emoji, come from DirectWrite (font fallback, colour)
+      if (!(iWidth > 0 &&
+            UnicodeFallbackNeeded (hdc, sUnicodeText, iUnits) &&
+            DrawUnicodeFallback (hdc, x + col * iCell, y, iWidth * iCell, 
+                                 pDoc->m_FontHeight, sUnicodeText, iUnits)))
+        ExtTextOutW (hdc, x + col * iCell, y, 0, NULL, sUnicodeText, iUnits, NULL);
+      }
+    col += iWidth;
+    }   // end of while
+
+  } // end of DrawGridText
+
+// Byte offset of the start of the next user-perceived character after
+// position i: one code point plus any zero-width characters after it
+// (combining accents, variation selectors, skin-tone modifiers, joiners),
+// and after a zero-width joiner the character it joins.
+static int NextClusterBoundary (const char * p, const int len, int i)
+  {
+  if (i >= len)
+    return len;
+
+  const unsigned char * u = (const unsigned char *) p;
+  unsigned long cp;
+  i += UTF8DecodeChar (&u [i], len - i, cp);
+
+  bool bJoin = false;   // after a zero-width joiner the next character belongs too
+  while (i < len)
+    {
+    int n = UTF8DecodeChar (&u [i], len - i, cp);
+    if (UnicodeCharWidth (cp) != 0 && !bJoin)
+      break;
+    bJoin = cp == 0x200D;
+    i += n;
+    }
+
+  return i;
+  } // end of NextClusterBoundary
+
+static inline bool UseGrid (const CMUSHclientDoc * pDoc)
+  {
+  return pDoc->TextIsUTF8 () && pDoc->m_bOutputFontFixedPitch;
+  }
+
 int iAction = 0;
 
 /////////////////////////////////////////////////////////////////////////////
@@ -374,7 +532,9 @@ CLine * pLine = pDoc->m_LineList.GetAt (pDoc->GetLinePosition (line));
     if (pDoc->m_font [styleIndex])
       dc.SelectObject(pDoc->m_font [styleIndex]);
 
-    if (pDoc->m_bUTF_8)
+    if (UseGrid (pDoc))
+      textsize.cx = GridTextWidth (pDoc, &pLine->text [thiscol], thislen);
+    else if (pDoc->TextIsUTF8 ())
       {
       int iUnicodeCharacters = MultiByteToWideChar (CP_UTF8, 0,     // do not use flag MB_PRECOMPOSED - doesn't work!
                             &pLine->text [thiscol], thislen,  // input
@@ -490,7 +650,12 @@ int iUnicodeCharacters = 0;
 
 // unicode conversion from UTF-8
 
-    if (pDoc->m_bUTF_8)
+    if (UseGrid (pDoc))
+      {
+      textsize.cx = GridTextWidth (pDoc, &pLine->text [thiscol], thislen);
+      textsize.cy = pDoc->m_FontHeight;
+      }
+    else if (pDoc->TextIsUTF8 ())
       {
       iUnicodeCharacters = MultiByteToWideChar (CP_UTF8, 0,     // do not use flag MB_PRECOMPOSED - doesn't work!
                             &pLine->text [thiscol], thislen,  // input
@@ -542,7 +707,9 @@ int iUnicodeCharacters = 0;
       }
     else
       {
-      if (pDoc->m_bUTF_8)     // Unicode output
+      if (UseGrid (pDoc))      // Unicode output on a column grid
+        DrawGridText (pDC->m_hDC, pDoc, r.left, r.top, &pLine->text [thiscol], thislen);
+      else if (pDoc->TextIsUTF8 ())     // Unicode output
         ExtTextOutW(          // W = wide
                     pDC->m_hDC,
                     r.left,
@@ -1907,6 +2074,39 @@ long pixel;
 
 //  point.x -= pLine->m_iPreambleOffset;
 
+  // UTF-8: step through whole characters (a character plus any accents or
+  // modifiers after it), so a selection never splits one
+  if (pDoc->TextIsUTF8 ())
+    {
+    const long iBase = pDoc->m_iPixelOffset + pLine->m_iPreambleOffset;
+    int b = 0;                  // start of this character (byte offset)
+    long xb = iBase;            // its left edge in pixels
+
+    col = 0;
+    if (point.x > pLine->m_iPreambleOffset)
+      {
+      col = pLine->len;         // if we run off the end
+      while (b < pLine->len)
+        {
+        int next = NextClusterBoundary (pLine->text, pLine->len, b);
+        long xn = calculate_width (line, next, pDoc, dc) + iBase;   // its right edge
+        if (point.x <= xn)
+          {
+          // halfway: nearest edge of the character, otherwise its right edge (as before)
+          if (bHalfWay)
+            col = (point.x < xb + (xn - xb) / 2) ? b : next;
+          else
+            col = next;
+          break;
+          }
+        b = next;
+        xb = xn;
+        }
+      }
+
+    return bOutside;
+    }   // end of UTF-8
+
 // calculate which column we must be at
 
   for (col = 0, pixel = pLine->m_iPreambleOffset;
@@ -1916,10 +2116,10 @@ long pixel;
         pixel = calculate_width (line, col, pDoc, dc) + pDoc->m_iPixelOffset + pLine->m_iPreambleOffset;
 
         // for a UTF-8 character, bypass the whole character not just one byte
-        if (pDoc->m_bUTF_8 && (col < pLine->len))
+        if (pDoc->TextIsUTF8 () && (col < pLine->len))
           {
-          int c = pLine->text [col];
-          if (c >= 128)
+          unsigned char c = pLine->text [col];
+          if (c >= 0xC0)    // lead byte of a multi-byte character
             col += _pcre_utf8_table4 [c & 0x3f];   // number of additional bytes
           }
 
@@ -1928,7 +2128,7 @@ long pixel;
 
   col--;    // columns are zero-relative
   // don't stop half-way through a UTF-8 character
-  if (pDoc->m_bUTF_8)
+  if (pDoc->TextIsUTF8 ())
     while ((col > 0) && (col < pLine->len) && (pLine->text [col] & 0xC0) == 0x80)
       col++;
 
@@ -1942,7 +2142,7 @@ long pixel;
       {
       col--;
       // don't stop half-way through a UTF-8 character
-      if (pDoc->m_bUTF_8)
+      if (pDoc->TextIsUTF8 ())
         while ((col > 0) && (pLine->text [col] & 0xC0) == 0x80)
           col--;
       }
@@ -3184,7 +3384,7 @@ CString strSelection;
     return;     // error in producing selection
     }
 
-  putontoclipboard (strSelection, pDoc->m_bUTF_8);
+  putontoclipboard (strSelection, pDoc->TextIsUTF8 ());
 
 }
 
@@ -5739,7 +5939,7 @@ ASSERT_VALID(pDoc);
             {
             CString strClipboard;
 
-            if (!GetClipboardContents (strClipboard, pDoc->m_bUTF_8))
+            if (!GetClipboardContents (strClipboard, pDoc->TextIsUTF8 ()))
               {
               pDoc->m_CurrentPlugin = NULL;
               return;
@@ -6285,7 +6485,7 @@ char * p = NULL;
 
     free (p);   // remove memory allocated in CMemFile
     p = NULL;
-    putontoclipboard (strSelection, pDoc->m_bUTF_8);
+    putontoclipboard (strSelection, pDoc->TextIsUTF8 ());
 
     }   // end of try block
 
@@ -6388,7 +6588,7 @@ long startcol,
   // compile regular expression
   try 
     {
-    regexp = regcomp (strText, (dlg.m_bMatchCase ?  0 : PCRE_CASELESS) | (pDoc->m_bUTF_8 ? PCRE_UTF8 : 0) );
+    regexp = regcomp (strText, (dlg.m_bMatchCase ?  0 : PCRE_CASELESS) | (pDoc->TextIsUTF8 () ? PCRE_UTF8 : 0) );
     }   // end of try
   catch(CException* e)
     {
@@ -6472,7 +6672,7 @@ CString strSelection;
   // compile regular expression
   try 
     {
-    regexp = regcomp (strText, (dlg.m_bMatchCase ?  0 : PCRE_CASELESS) | (pDoc->m_bUTF_8 ? PCRE_UTF8 : 0) );
+    regexp = regcomp (strText, (dlg.m_bMatchCase ?  0 : PCRE_CASELESS) | (pDoc->TextIsUTF8 () ? PCRE_UTF8 : 0) );
     }   // end of try
   catch(CException* e)
     {

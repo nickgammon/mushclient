@@ -40,7 +40,10 @@ void CMUSHclientDoc::Save_World_XML (CArchive& ar,
   {
 
   // xml prolog
-  ar.WriteString ("<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>" NL);
+  if (App.m_bUTF8Process)
+    ar.WriteString ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" NL);
+  else
+    ar.WriteString ("<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>" NL);
   // document type is world
   ar.WriteString ("<!DOCTYPE muclient>" NL);
 

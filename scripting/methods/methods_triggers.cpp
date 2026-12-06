@@ -198,7 +198,7 @@ bool bReplace = false;
   // compile regular expression
   try
     {
-    regexp = regcomp (strRegexp, (Flags & eIgnoreCase ? PCRE_CASELESS : 0) | (m_bUTF_8 ? PCRE_UTF8 : 0));
+    regexp = regcomp (strRegexp, (Flags & eIgnoreCase ? PCRE_CASELESS : 0) | (TextIsUTF8 () ? PCRE_UTF8 : 0));
     }   // end of try
   catch(CException* e)
     {
@@ -779,7 +779,7 @@ bool bChanged;
 
         regexp = regcomp (strRegexp, (bIgnoreCase ? PCRE_CASELESS : 0) |
                                      (bMultiLine  ? PCRE_MULTILINE : 0) |
-                                     (m_bUTF_8 ? PCRE_UTF8 : 0)
+                                     (TextIsUTF8 () ? PCRE_UTF8 : 0)
                                      );
         }   // end of try
       catch(CException* e)
@@ -849,7 +849,7 @@ bool bChanged;
           {
           regexp = regcomp (strRegexp, (trigger_item->ignore_case ? PCRE_CASELESS : 0) |
                                        (trigger_item->bMultiLine  ? PCRE_MULTILINE : 0) |
-                                       (m_bUTF_8 ? PCRE_UTF8 : 0)
+                                       (TextIsUTF8 () ? PCRE_UTF8 : 0)
                                        );
           }   // end of try
         catch(CException* e)

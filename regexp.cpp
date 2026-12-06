@@ -94,6 +94,11 @@ int count;
   if (count == PCRE_ERROR_NOMATCH)
     return false;  // no match  - don't save matching string etc.
 
+  // text that is not valid UTF-8 (eg. Latin-1 from an older plugin) cannot match a
+  // UTF-8 pattern, but that is no reason to switch the pattern off for good
+  if (count == PCRE_ERROR_BADUTF8 || count == PCRE_ERROR_BADUTF8_OFFSET)
+    return false;
+
   //  otherwise free program as an indicator that we can't keep trying to do this one
   if (count <= 0)
     {

@@ -90,11 +90,11 @@ CString strEntityContents;
         int iNewDigit = toupper (strName [i]);
         if (iNewDigit >= 'A')
           iNewDigit -= 7;
-        if (iResult & 0xF0)
+        if (iResult & (TextIsUTF8 () ? 0xF000000 : 0xF0))
           {
           MXP_error (DBG_ERROR, errMXP_InvalidEntityNumber,
                     TFormat ("Invalid hex number in MXP entity: &%s;" 
-                             "- maximum of 2 hex digits",
+                             "- number too large",
                               (LPCTSTR) strName));
           return "";
           }
@@ -113,16 +113,31 @@ CString strEntityContents;
           }
         iResult *= 10;
         iResult += strName [i] - '0';
+        if (iResult > 0x10FFFF)
+          break;    // too big, don't overflow (rejected below)
         }
     if (iResult != 9  && iResult != 10  && iResult != 13 )       // we will accept tabs, newlines and carriage-returns ;)
       if (iResult < 32 ||   // don't allow nonprintable characters
-          iResult > 255)   // don't allow characters more than 1 byte
+          iResult > (TextIsUTF8 () ? 0x10FFFF : 255) ||   // must be a valid character
+          (iResult >= 0xD800 && iResult <= 0xDFFF))       // UTF-16 surrogates
           {
           MXP_error (DBG_ERROR, errMXP_DisallowedEntityNumber,
                     TFormat ("Disallowed number in MXP entity: &%s;" ,
                               (LPCTSTR) strName));
           return "";
           }
+    // text held as UTF-8: the entity number is a Unicode code point
+    if (TextIsUTF8 () && iResult >= 0x80)
+      {
+      // like web browsers, treat 128 to 159 as Windows-1252 (eg. &#150; is an en-dash)
+      if (iResult < 0xA0)
+        {
+        char c = (char) iResult;
+        return CodePageToUTF8 (&c, 1, 1252);
+        }
+      return CodePointToUTF8 (iResult);
+      }
+
     unsigned char cOneCharacterLine [2] = { (unsigned char) iResult, 0};
     return (char *) cOneCharacterLine;
     } // end of entity starting with #
