@@ -16,7 +16,7 @@
 
 // constructor
 CMiniWindow::CMiniWindow ()  :
-          m_oldBitmap (NULL),
+          m_hOldBitmap (NULL),
           m_Bitmap (NULL),
           m_iWidth (0), m_iHeight (0),
           m_iPosition (0), m_iFlags (0),
@@ -42,7 +42,8 @@ CMiniWindow::~CMiniWindow ()  // destructor
   // get rid of old one if any
   if (m_Bitmap)
     {
-    pdc->SelectObject(m_oldBitmap);    // swap old one back
+    if (m_hOldBitmap)
+      ::SelectObject (pdc->m_hDC, m_hOldBitmap);    // swap old one back
     m_Bitmap->DeleteObject ();        // delete the one we made
     delete m_Bitmap;
     }
@@ -179,7 +180,8 @@ void CMiniWindow::Create (long Left, long Top, long Width, long Height,
   // get rid of old one if any
   if (m_Bitmap)
     {
-    pdc->SelectObject(m_oldBitmap);    // swap old one back
+    if (m_hOldBitmap)
+      ::SelectObject (pdc->m_hDC, m_hOldBitmap);    // swap old one back
     m_Bitmap->DeleteObject ();
     delete m_Bitmap;
     }
@@ -194,7 +196,9 @@ void CMiniWindow::Create (long Left, long Top, long Width, long Height,
 
   //  CreateBitmap with zero-dimensions creates a monochrome bitmap, so force to be at least 1x1
   m_Bitmap->CreateBitmap (MAX (m_iWidth, 1), MAX (m_iHeight, 1), 1, GetDeviceCaps((*pdc), BITSPIXEL), NULL);
-  m_oldBitmap = pdc->SelectObject (m_Bitmap);
+  // keep the raw handle: the CBitmap * that CDC::SelectObject returns is a temporary
+  // MFC object that is freed at idle time, so it must not be kept
+  m_hOldBitmap = (HBITMAP) ::SelectObject (pdc->m_hDC, m_Bitmap->GetSafeHandle ());
   pdc->SetWindowOrg(0, 0);
 
   pdc->FillSolidRect (0, 0, m_iWidth, m_iHeight, m_iBackgroundColour);
